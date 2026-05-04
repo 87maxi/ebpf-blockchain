@@ -7,49 +7,78 @@ Documentación completa del sistema eBPF Blockchain — laboratorio experimental
 ## Tabla de Contenidos
 
 ### Arquitectura General
-- [[System-Architecture]] — Visión general, capas del sistema, diagrama de arquitectura, principios de diseño
+- [[System-Architecture]] — Visión general, capas del sistema, diagramas UML, principios de diseño, flujos de datos
 - [[Network-Topology]] — Topología del laboratorio LXD, topología de red, asignación de puertos, diagrama de red
+- [[Module-Overview]] — Vista general de todos los módulos, estructura del workspace, dependencias, tipos de datos
 
-### Módulos del Sistema
-- [[Module-Overview]] — Vista general de todos los módulos, estructura del workspace, dependencias
-- [[ebpf-kernel-module]] — Programas eBPF (XDP, KProbes), mapas del kernel, hot-reload
-- [[consensus-module]] — Consenso PoS, generación de bloques, quorum, Ed25519, slashing
-- [[p2p-networking-module]] — libp2p, Gossipsub, Kademlia DHT, transporte TCP/QUIC
-- [[security-module]] — Replay Protection, Sybil Protection, Eclipse Attack Detection, Peer Store
-- [[api-gateway-module]] — API REST (Axum), WebSocket, endpoints, JSON-RPC
+### Núcleo del Nodo
+- [[EBPF-Kernel-Module]] — Programas eBPF (XDP, KProbes, Ringbuf), mapas del kernel, hot-reload
+- [[Consensus-Module]] — Consenso PoS, generación de bloques, quorum 2/3, Ed25519, slashing, checkpoints
+- [[P2P-Networking-Module]] — libp2p, Gossipsub 1.1, Kademlia DHT, transporte TCP/QUIC, event loop
+- [[Security-Module]] — Replay Protection, Sybil Protection, Eclipse Attack Detection, Peer Store, integración
+- [[Storage-Module]] — RocksDB, modelado de datos, key-space schema, backup y recovery
 
-### Capa de Datos
-- [[storage-module]] — RocksDB, modelado de datos, backup y recovery
+### Interfaz
+- [[API-Gateway-Module]] — API REST (Axum), WebSocket, endpoints, JSON-RPC, gestión eBPF
 
 ### Observabilidad
-- [[monitoring-stack]] — Stack GLPM (Grafana, Loki, Prometheus, Tempo), dashboards, alertas
+- [[Monitoring-Stack]] — Stack GLPM (Grafana, Loki, Prometheus, Tempo), dashboards, alertas, log pipeline
 
 ### Infraestructura
-- [[ansible-infrastructure]] — Playbooks, roles, inventario, despliegue automatizado
-- [[deployment-guide]] — Guía de despliegue, scripts, servicios systemd
+- [[Ansible-Infrastructure]] — Playbooks, roles, inventario, despliegue automatizado
+- [[Deployment-Guide]] — Guía de despliegue, scripts, servicios systemd, backup/restore, troubleshooting
+
+### Testing & Quality
+- [[Testing-Overview]] — Suite de tests unitarios, tests de seguridad, tests de consenso, cobertura
+
+### CI/CD
+- [[CI-CD-Pipeline]] — GitHub Actions, pipelines CI/CD, stages de despliegue
 
 ### Herramientas
-- [[simulation-tool]] — ebpf-simulation (tráfico realista, ataques)
-- [[block-generator]] — Generador de transacciones con métricas Prometheus
+- [[Simulation-Tool]] — ebpf-simulation (tráfico realista, ataques, patrones de carga)
+
+### Roadmap
+- [[Future-Roadmap]] — Objetivos futuros, features en planificación, áreas de mejora
 
 ---
 
 ## Características Principales
 
-| Característica | Descripción |
-|---|---|
-| **eBPF en Kernel** | XDP para filtrado a nivel driver + KProbes para monitoreo de latencia |
-| **Consenso PoS** | Proof of Stake con rotación de proponentes, quorum 2/3, firmas Ed25519 |
-| **Networking P2P** | libp2p con Gossipsub 1.1, Kademlia DHT, QUIC/TCP, Noise encryption |
-| **Seguridad** | Anti-replay, anti-Sybil, anti-eclipse, anti-double-vote, blacklist/whitelist |
-| **Observabilidad** | 12 dashboards Grafana, 22 alertas Prometheus, logs estructurados, distributed tracing |
-| **Despliegue** | Ansible automatizado, 7 nodos LXC, 3 playbooks de ataque |
-| **Simulación** | Tráfico realista con patrones de carga y simulación de ataques |
+| Característica | Estado | Implementación |
+|---|---|---|
+| **eBPF en Kernel** | ✅ Implementado (~90%) | XDP con LPM Trie + KProbes latencia + Hot Reload |
+| **Consenso PoS** | ✅ Implementado (~30%) | Rotación proponentes + quorum 2/3 + Ed25519 + slashing + checkpoints |
+| **Networking P2P** | ✅ Implementado (~85%) | libp2p + Gossipsub 1.1 + Kademlia DHT + QUIC/TCP + mDNS + sync |
+| **Seguridad** | ✅ Implementado (~80%) | Anti-replay + anti-Sybil + anti-eclipse + Peer Store + Ed25519 votes |
+| **API REST** | ✅ 100% | 13 endpoints REST + WebSocket + JSON-RPC + eBPF management |
+| **Observabilidad** | ✅ 100% | 50+ métricas Prometheus + 22 alertas + 12 dashboards Grafana + Loki + Tempo |
+| **Despliegue** | ✅ 100% | Ansible (16 playbooks, 6 roles) + scripts + systemd |
+| **Testing** | ✅ Parcial | Suite unitaria 482 líneas (replay, sybil, eclipse, block hash, signatures, quorum) |
 
 ## Quick Links
 
 - [GitHub Repository](https://github.com/87maxi/ebpf-blockchain)
-- [Issues](https://github.com/87maxi/ebpf-blockchain/issues)
-- [Architecture Decision Records](https://github.com/87maxi/ebpf-blockchain/tree/main/docs/adr)
-- [API Documentation](https://github.com/87maxi/ebpf-blockchain/blob/main/docs/API.md)
-- [Architecture Document](https://github.com/87maxi/ebpf-blockchain/blob/main/docs/ARCHITECTURE.md)
+- [Architecture Decision Records](../adr/)
+- [API Documentation](../API.md)
+- [Architecture Document](../ARCHITECTURE.md)
+- [OpenAPI Spec](../openapi.yml)
+- [Deep System Analysis](../ANALISIS_PROFUNDO_SISTEMA.md)
+
+---
+
+## Resumen del Proyecto
+
+eBPF Blockchain es un laboratorio experimental que integra tres tecnologías de vanguardia:
+
+1. **eBPF** — Observabilidad y seguridad a nivel kernel: XDP para filtrado de paquetes en microsegundos, KProbes para monitoreo de latencia de red, Hot Reload para recarga dinámica sin reiniciar.
+
+2. **Proof of Stake Consensus** — Consenso distribuido con rotación determinística de proponentes, quorum de 2/3, firmas criptográficas Ed25519 y mecanismo de slashing para penalizar mal comportamiento.
+
+3. **libp2p P2P Networking** — Networking descentralizado con Gossipsub 1.1 para broadcast de mensajes, Kademlia DHT para routing, transporte QUIC/TCP con Noise encryption y mDNS discovery local.
+
+**Principios de diseño:**
+- Separación de kernel y user-space
+- Defense in depth (5 capas de seguridad)
+- Observability by default (métricas, logs, tracing)
+- Zero trust architecture
+- Graceful degradation under partial failure

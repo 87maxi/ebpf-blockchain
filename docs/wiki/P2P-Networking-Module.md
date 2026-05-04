@@ -1,168 +1,145 @@
 # P2P Networking Module
 
-Networking P2P basado en libp2p: Gossipsub para broadcast, Kademlia DHT para discovery, QUIC/TCP para transporte.
+Networking P2P basado en libp2p 0.54: Gossipsub 1.1 para broadcast, Kademlia DHT para discovery, QUIC/TCP para transporte, protocol Request-Response para sync.
 
 ---
 
 ## Arquitectura P2P
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                       LIBP2P SWARM                                   │
-│                                                                      │
-│  ┌──────────────────┐    ┌──────────────────┐    ┌───────────────┐  │
-│  │  Transport Layer │    │  Multiplex Layer │    │   Security    │  │
-│  │                  │    │                  │    │   Layer       │  │
-│  │  ┌────────────┐  │    │  ┌────────────┐  │    │               │  │
-│  │  │ TCP        │  │    │  │ yamux      │  │    │  ┌─────────┐  │  │
-│  │  │ (50000)    │  │    │  │ (multi)    │  │    │  │ Noise   │  │  │
-│  │  └────────────┘  │    │  └────────────┘  │    │  │ (PSK)   │  │  │
-│  │  ┌────────────┐  │    │  ┌────────────┐  │    │  └─────────┘  │  │
-│  │  │ QUIC       │  │    │  │ mplex      │  │    │  ┌─────────┐  │  │
-│  │  │ (50001)    │  │    │  │ (multi)    │  │    │  │ mDNS    │  │  │
-│  │  └────────────┘  │    │  └────────────┘  │    │  │ (local) │  │  │
-│  │  ┌────────────┐  │    │                  │    │  └─────────┘  │  │
-│  │  │ mDNS       │  │    │                  │    │               │  │
-│  │  │ (5353/UDP) │  │    │                  │    │               │  │
-│  │  └────────────┘  │    │                  │    │               │  │
-│  └──────────────────┘    └──────────────────┘    └───────────────┘  │
-│                                                                      │
-│  ┌──────────────────────────────────────────────────────────────┐   │
-│  │                    Protocol Layer                            │   │
-│  │                                                              │   │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │   │
-│  │  │ Gossipsub    │  │ Kademlia     │  │ Request-Resp     │  │   │
-│  │  │ 1.1          │  │ DHT          │  │ Sync Protocol    │  │   │
-│  │  │              │  │              │  │                  │  │   │
-│  │  │ Topic:       │  │ Protocol:    │  │ Protocol:        │  │   │
-│  │  │ consensus/   │  │ /ebpf-       │  │ /ebpf-           │  │   │
-│  │  │ 1.0.0        │  │ blockchain/  │  │ blockchain/      │  │   │
-│  │  │              │  │ kad/1.0.0    │  │ sync/1.0.0       │  │   │
-│  │  │ Broadcast:   │  │ Discovery:   │  │ Block/State      │  │   │
-│  │  │ blocks,      │  │ routing      │  │ sync             │  │   │
-│  │  │ votes,       │  │ table        │  │                  │  │   │
-│  │  │ events       │  │              │  │                  │  │   │
-│  │  └──────────────┘  └──────────────┘  └──────────────────┘  │   │
-│  │                                                              │   │
-│  │  ┌──────────────────────────────────────────────────────┐   │   │
-│  │  │ Identify Protocol                                    │   │   │
-│  │  │ · Node public key · Supported protocols · Agent ver  │   │   │
-│  │  └──────────────────────────────────────────────────────┘   │   │
-│  └──────────────────────────────────────────────────────────────┘   │
-│                                                                      │
-│  ┌──────────────────────────────────────────────────────────────┐   │
-│  │                    Event Loop (Tokio)                        │   │
-│  │                                                              │   │
-│  │  while running {                                             │   │
-│  │    select! {                                                 │   │
-│  │      Gossipsub message → handle_block/vote/event            │   │
-│  │      Kademlia find_node → bootstrap / discovery             │   │
-│  │      Sync request → respond_with_block/state                │   │
-│  │      Peer connected/disconnected → update metrics           │   │
-│  │      Idle timeout (120s) → disconnect                       │   │
-│  │    }                                                         │   │
-│  │  }                                                           │   │
-│  └──────────────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Swarm["LIBP2P SWARM"]
+        direction TB
+
+        subgraph Transport["Transport Layer"]
+            T1["TCP (50000)<br/>Idle: 120s"]
+            T2["QUIC (50001)<br/>0-RTT resumption"]
+            T3["mDNS (5353/UDP)<br/>TTL: 1s HB"]
+        end
+
+        subgraph Security["Security Layer"]
+            S1["Noise (PSK)"]
+            S2["TLS 1.3<br/>(inherente)"]
+        end
+
+        subgraph Multiplex["Multiplex Layer"]
+            M1["yamux"]
+        end
+
+        subgraph Identify["Identify Protocol"]
+            I1["Node pubkey"]
+            I2["Protocols list"]
+            I3["Agent version"]
+            I4["Listen addrs"]
+        end
+
+        subgraph Protocols["Protocol Layer"]
+            P1["Gossipsub 1.1<br/>Topic: /ebpf-blockchain/consensus/1.0.0<br/>D:6 D_lo:4 D_hi:8<br/>HB: 1s"]
+            P2["Kademlia DHT<br/>Protocol: /ebpf-blockchain/kad/1.0.0<br/>kad::Config<br/>Replication: 300s"]
+            P3["Sync Protocol<br/>Protocol: /ebpf-blockchain/sync/1.0.0<br/>SyncReq / SyncResp"]
+        end
+
+        subgraph EventLoop["Event Loop (Tokio)"]
+            EL1["Gossipsub msg → handle_vote/tx_proposal"]
+            EL2["Kademlia event → bootstrap / discovery"]
+            EL3["Sync response → handle_sync_response"]
+            EL4["Peer connected → register_peer + sybil check"]
+            EL5["Peer disconnected → unregister_peer"]
+            EL6["rpc channel → handle_tx_proposal"]
+            EL7["consensus timeout → cleanup stale votes"]
+            EL8["idle timeout → disconnect peers"]
+        end
+    end
+
+    Transport --> Security
+    Security --> Multiplex
+    Multiplex --> Identify
+    Identify --> Protocols
+    Protocols --> EventLoop
 ```
 
 ---
 
 ## Transport Layer
 
-### Configuración de Transportes
+### Configuración (p2p/swarm.rs)
 
-```
-TCP (50000)
-├── Encrypted: Noise (Pre-Shared Key)
-├── Multiplexed: yamux
-├── Idle timeout: 120s
-└── Max connections: unlimited
-
-QUIC (50001)
-├── Encrypted: TLS 1.3 (inherente)
-├── Multiplexed: nativo QUIC
-├── Connection migration: sí
-└── 0-RTT resumption: sí
-
-mDNS (5353/UDP)
-├── Local network discovery
-├── TTL: 1s heartbeat
-└── Max peers per discovery: 16
+```rust
+// Transport: TCP + QUIC + TLS + Noise
+let transport = async_std::task::spawn(async move {
+    let tcp = libp2p::tcp::async_std::Transport::new(libp2p::tcp::Config::default());
+    let noise = libp2p::noise::Config::new(&keypair).unwrap();
+    let quic = libp2p::quic::Config::new(&keypair);
+    
+    tcp.and_then(move |mux, peer| {
+        let noise = noise.clone();
+        async move {
+            libp2p::swarm::NetworkBehaviour::dial(...)
+        }
+    })
+    .or_transport(quic)
+});
 ```
 
 ### Protocol Stack por Transporte
 
-```
-TCP Stack:                    QUIC Stack:
-┌─────────────────┐          ┌─────────────────┐
-│ Noise (PSK)     │          │ TLS 1.3         │
-├─────────────────┤          ├─────────────────┤
-│ yamux           │          │ QUIC streams    │
-├─────────────────┤          ├─────────────────┤
-│ Gossipsub       │          │ Gossipsub       │
-│ Kademlia        │          │ Kademlia        │
-│ Sync Protocol   │          │ Sync Protocol   │
-└─────────────────┘          └─────────────────┘
-```
+| Capa | TCP Stack | QUIC Stack |
+|---|---|---|
+| **Encryption** | Noise (PSK) | TLS 1.3 (inherente) |
+| **Multiplexing** | yamux | QUIC streams (nativo) |
+| **Protocols** | Gossipsub + Kad + Sync | Gossipsub + Kad + Sync |
 
 ---
 
 ## Gossipsub 1.1
 
-### Topic Configuration
+### Configuración (p2p/behaviour.rs)
 
 ```rust
-// Consensus topic — broadcast de bloques y votos
-const CONSENSUS_TOPIC: &str = "/ebpf-blockchain/consensus/1.0.0";
-
-// Subscription
-swarm.subscribe(&CONSENSUS_TOPIC).unwrap();
+let gossipsub = gossipsub::Behaviour::new(
+    gossipsub::MessageAuthenticity::Signed(keypair.clone().into()),
+    gossipsub::Config::default()
+        .with_gossip_degree(6)    // D: target gossip peers
+        .with_mesh_degree(4)      // D_lo: min mesh peers
+        .with_mesh_degree_high(8) // D_hi: max mesh peers
+        .with_gossip_history(2)   // G: gossip history
+        .with_heartbeat_interval(Duration::from_secs(1)),
+);
 ```
 
-### Gossipsub Parameters
+### Topics
 
-| Parámetro | Valor | Descripción |
+| Topic | Protocolo | Mensajes |
 |---|---|---|
-| **Gossip degree (D)** | 6 | Target de peers para gossip |
-| **Mesh degree (D_lo)** | 4 | Mínimo de peers en mesh |
-| **Mesh degree (D_hi)** | 8 | Máximo de peers en mesh |
-| **Gossip history (G)** | 2 | Historial de mensajes a mantener |
-| **Heartbeat interval** | 1s | Frecuencia de mantenimiento del mesh |
-| **Invalid message threshold** | 5 | Descartar peer tras 5 msgs inválidos |
+| `/ebpf-blockchain/consensus/1.0.0` | Gossipsub | BlockProposal, SignedVote, SlashingEvent |
 
 ### Mensajes Gossipsub
 
 | Tipo | Payload | Descripción |
 |---|---|---|
-| **BlockProposal** | `Block` | Bloque propuesto por validador |
-| **Vote** | `SignedVote` | Voto firmado del validador |
+| **SignedVote** | `SignedVote` | Vote con firma Ed25519 (formato nuevo) |
+| **TxProposal** | `Transaction` | Propuesta de transacción |
+| **Vote** | `Vote { tx_id, peer_id }` | Voto simple (formato legacy) |
 | **SlashingEvent** | `SlashingEvent` | Evento de slashing |
-| **PeerEvent** | `PeerInfo` | Conexión/desconexión de peer |
 
 ### Flujo de Broadcast
 
-```
-Validator propone bloque (height H)
-        │
-        ▼
-1. Firmar bloque con Ed25519
-        │
-        ▼
-2. Publish en Gossipsub topic
-   swarm.publish(CONSENSUS_TOPIC, block_bytes)
-        │
-        ▼
-3. Mesh peers reciben (latencia ~1-5ms)
-        │
-        ▼
-4. Mesh peers re-broadcast (fan-out)
-        │
-        ▼
-5. Todos los validadores reciben en <100ms
-        │
-        ▼
-6. Cada validador verifica y responde con Vote
+```mermaid
+sequenceDiagram
+    participant V as Validator
+    participant Mesh as Mesh Peers (~6)
+    participant All as All Validators
+
+    V->>V: 1. Validar TxProposal<br/>(nonce + timestamp + dedup)
+    V->>V: 2. Crear SignedVote + firmar Ed25519
+    V->>Mesh: 3. gossipsub.publish(topic, payload)
+    Note over V,Mesh: ~1-5ms
+
+    Mesh->>Mesh: 4. Recibe mensaje
+    Mesh->>All: 5. Re-broadcast (fan-out)
+
+    Note over All: <100ms total
+    All->>All: 7. Verifica firma → Cuenta voto → Quorum 2/3
 ```
 
 ---
@@ -172,138 +149,166 @@ Validator propone bloque (height H)
 ### Configuración
 
 ```rust
-// Protocol personalizado
-const KAD_PROTOCOL: ProtocolName =
-    ProtocolName::from("/ebpf-blockchain/kad/1.0.0");
-
-// Routing table configuration
-kademlia::Config::default()
-    .set_kbucket_insertions(KbucketInsertions::OnConnected)
-    .set_replication_interval(Some(Duration::from_secs(300)))
-    .set_proof_of_work(ProofOfWork::none())
+let kademlia = kademlia::Behaviour::new(
+    keypair.public().to_peer_id(),
+    kademlia::Config::default()
+        .set_protocol(vec![ProtocolName::from("/ebpf-blockchain/kad/1.0.0")])
+        .set_kbucket_insertions(kademlia::OnConnected::Yes)
+        .set_replication_interval(Some(Duration::from_secs(300))),
+);
 ```
 
-### Funcionalidades
+### Bootstrap Process (main.rs)
 
-| Función | Descripción | Uso en el sistema |
-|---|---|---|
-| **Peer Discovery** | Buscar peers por ID | Bootstrap inicial del swarm |
-| **Routing Table** | Tabla de enrutamiento K-buckets | Mantener conocimiento de la topología |
-| **Content Lookup** | Buscar keys en la DHT | Sync de bloques entre nodos |
-| **Replication** | Replicación periódica de buckets | Mantener routing table actualizada |
+```rust
+// 1. Agregar bootstrap peers a routing table
+for addr in &bootstrap_peers {
+    if let Some(peer_id) = extract_peer_id(addr) {
+        swarm.behaviour_mut().kademlia.add_address(&peer_id, addr.clone());
+    }
+}
 
-### Bootstrap Process
+// 2. Dial bootstrap peers con retry
+for addr in &bootstrap_peers {
+    for attempt in 1..=connection_retries {
+        match swarm.dial(addr.clone()) {
+            Ok(_) => break,
+            Err(e) if attempt < retries => sleep(retry_interval).await,
+            Err(_) => warn!("Max retries"),
+        }
+    }
+}
 
-```
-1. Leer bootstrap_peers de CLI args
-   --bootstrap-peer /dns4/node1/tcp/50000/p2p/...
-
-2. Insertar en Kademlia routing table
-   kad.add_address(&peer_id, &multiaddr)
-
-3. Dial cada bootstrap peer
-   swarm.dial(peer_address)?
-
-4. Cuando conectado, obtener routing table
-   kad.get_closest_peers(&key)
-
-5. Expandir routing table con peers descubiertos
-   identify → peer store → kad
+// 3. Reconnect to saved peers
+for (peer_id, addr) in &saved_peers {
+    swarm.dial(addr.clone()).ok();
+}
 ```
 
 ---
 
 ## Sync Protocol (Request-Response)
 
+### Configuración (p2p/sync.rs)
+
+```rust
+let protocol: ProtocolName =
+    ProtocolName::from("/ebpf-blockchain/sync/1.0.0");
+
+let request_response = request_response::Behaviour::new(
+    vec![request_response::Config {
+        protocol_names: vec![protocol.clone()],
+        in_channel_size: 32,
+        out_channel_size: 32,
+        request_timeout: Duration::from_secs(30),
+    }],
+    handler,
+);
+```
+
 ### Protocolo
 
-```
-Protocol: /ebpf-blockchain/sync/1.0.0
+```mermaid
+flowchart LR
+    subgraph sync["Sync Protocol"]
+        direction TB
+        Req["Request: SyncRequest"]
+        Resp["Response: SyncResponse { transactions: Vec<Transaction> }"]
+        Proto["Protocol: /ebpf-blockchain/sync/1.0.0"]
+    end
 
-Request types:
-  BlockRequest { height: u64 } → Response: BlockResponse { block: Option<Block> }
-  StateRequest { checkpoint: u64 } → Response: StateResponse { data: Vec<u8> }
-  PeersRequest { } → Response: PeersResponse { peers: Vec<PeerInfo> }
-```
-
-### Flujo de Sincronización
-
-```
-Nuevo nodo se une a la red
-        │
-        ▼
-1. Bootstrap con peer conocido (Kademlia + Gossipsub)
-        │
-        ▼
-2. Solicitar último bloque conocido
-   Request: BlockRequest { height: latest }
-        │
-        ▼
-3. Peer responde con BlockResponse
-        │
-        ▼
-4. Si height < expected → solicitar bloque anterior
-   Request: BlockRequest { height: current - 1 }
-        │
-        ▼
-5. Repetir hasta alcanzar genesis
-        │
-        ▼
-6. Verificar toda la chain (hashes encadenados)
-        │
-        ▼
-7. Sincronización completa → operar en tiempo real
+    Req --> Resp
+    style Req fill:#2196f3,color:#fff
+    style Resp fill:#4caf50,color:#fff
 ```
 
 ---
 
-## Event Loop
+## Event Loop (856 líneas)
+
+### Ubicado en: `p2p/event_loop.rs`
 
 ```rust
-// Ubicado en: ebpf-node/src/p2p/event_loop.rs
-
-async fn run_event_loop(mut swarm: Swarm) {
+pub async fn run(
+    mut swarm: Swarm<MyBehaviour>,
+    node_state: Arc<NodeState>,
+    mut rx_rpc: mpsc::Receiver<Transaction>,
+    ebpf: &mut aya::Ebpf,
+) -> anyhow::Result<()> {
     loop {
         tokio::select! {
-            // 1. Mensajes de Gossipsub (bloques, votos, eventos)
-            msg = swarm.next_gossip() => {
-                match msg.message {
-                    BlockProposal → handle_block_proposal(msg.data),
-                    Vote → handle_vote(msg.data),
-                    SlashingEvent → handle_slashing(msg.data),
-                }
-            }
-            
-            // 2. Eventos de Kademlia (discovery, routing)
-            event = swarm.next_kad_event() => {
+            // 1. Gossipsub messages
+            Some(event) = swarm.next_behaviour_event() => {
                 match event {
-                    FoundProvider → add_peer_to_store(),
-                    RoutingUpdated → update_metrics(),
+                    MyBehaviourEvent::Gossipsub(gossipsub::Event::Message { message, propagation_source, message_id }) => {
+                        handle_gossip_message_inner(
+                            &mut swarm, message, propagation_source,
+                            &node_state, &topic, ebpf,
+                        ).await;
+                    }
+                    // 2. Peer events
+                    MyBehaviourEvent::Identify(identify::Event::Message { peer_id, ... }) => { ... }
+                    MyBehaviourEvent::Swarm(SwarmEvent::NewListener...) => { ... }
+                    MyBehaviourEvent::Swarm(SwarmEvent::Connected { peer_id, ... }) => { ... }
+                    MyBehaviourEvent::Swarm(SwarmEvent::Disconnected { peer_id, ... }) => { ... }
                 }
             }
             
-            // 3. Request-Response (sync de bloques)
-            resp = swarm.next_response() => {
-                match resp {
-                    BlockResponse → store_block(resp.data),
-                    StateResponse → restore_state(resp.data),
-                }
+            // 3. RPC channel (transactions from API)
+            Some(tx) = rx_rpc.recv() => {
+                handle_tx_proposal(&mut swarm, tx, ..., &node_state, &topic).await;
             }
             
-            // 4. Eventos de peers
-            peer = swarm.next_peer_event() => {
-                match peer {
-                    Connected → record_peer(peer.info),
-                    Disconnected → remove_peer(peer.id),
-                }
-            }
-            
-            // 5. Timeout de conexión idle
-            timeout = tokio::time::sleep(Duration::from_secs(120)) => {
-                disconnect_idle_peers();
+            // 4. Consensus timeout
+            _ = tokio::time::sleep(Duration::from_secs(CONSENSUS_ROUND_TIMEOUT_SECS)) => {
+                check_consensus_timeout(&node_state, &tx_id);
             }
         }
     }
+}
+```
+
+### Handlers de Mensajes
+
+```rust
+fn handle_gossip_message_inner(swarm, message, propagation_source, ...) {
+    // 1. Try SignedVote first (new format with Ed2v219)
+    if let Ok(signed_vote) = serde_json::from_slice::<SignedVote>(&message.data) {
+        handle_signed_vote(...).await;  // Verify Ed25519 → handle_vote()
+    }
+    // 2. Try legacy NetworkMessage
+    else if let Ok(net_msg) = serde_json::from_slice::<NetworkMessage>(&message.data) {
+        match net_msg {
+            NetworkMessage::TxProposal(tx) => handle_tx_proposal(...).await,
+            NetworkMessage::Vote { tx_id, peer_id } => handle_vote(...).await,
+        }
+    }
+    // 3. Malicious message detection
+    else if message.data.starts_with(b"ATTACK") {
+        handle_malicious_message(swarm, ebpf, &sender).await;
+    }
+}
+```
+
+### Consensus Timeout (30s)
+
+```rust
+fn check_consensus_timeout(node_state, tx_id) -> bool {
+    // Check if timeout marker exists and is older than 30s
+    let timeout_key = format!("consensus_timeout:{}", tx_id);
+    if let Ok(Some(timeout_bytes)) = node_state.db.get(timeout_key.as_bytes()) {
+        let timeout_timestamp = u64::from_be_bytes(timeout_arr);
+        let now = current_timestamp();
+        
+        if now.saturating_sub(timeout_timestamp) > CONSENSUS_ROUND_TIMEOUT_SECS {
+            // Clean up stale vote data
+            let keys_to_delete = db.iter().filter(|k| k.starts_with(&format!("votes:{}:", tx_id)));
+            for key in keys_to_delete { db.delete(key); }
+            
+            return true;  // Reset vote tracking
+        }
+    }
+    false
 }
 ```
 
@@ -314,36 +319,24 @@ async fn run_event_loop(mut swarm: Swarm) {
 ### Peer Store (RocksDB-backed)
 
 ```
-Key format: peer_addr:{peer_id}
-Value: Multiaddr + last_seen + reputation
-
-Key format: peer_info:{peer_id}
-Value: PublicKey + agent_version + protocols[]
-
-Key format: whitelist_peer:{peer_id}
-Value: 1 (peer explícitamente permitido)
+Key Format                    Value              Purpose
+───────────────────────────────────────────────────────────────
+peer_addr:{peer_id}           Multiaddr          Peer address
+peer_info:{peer_id}           PeerInfo struct    Peer metadata
+peer_reputation:{peer_id}     i32                Reputation score
+ip_conn:{ip}:{peer_id}        u32                Sybil counter
+whitelist_peer:{peer_id}      u32 (1)            Whitelisted peer
+verifying_key:{peer_id}       [u8; 32]           Ed25519 public key
 ```
 
-### Peer Reputation
-
-| Estado | Score | Acción |
-|---|---|---|
-| **Healthy** | > 0 | Peer normal, incluye en mesh |
-| **Warning** | 0-50 | Observación, reducción de gossip |
-| **Suspicious** | 50-100 | Reducción de conexiones |
-| **Malicious** | > 100 | Blacklist automática (XDP) |
-
-### Conexiones por IP (Anti-Sybil)
+### Sybil Connection Limit
 
 ```
-Máximo 3 conexiones por IP:
-
-ip_conn:{ip}:{peer_id} → 1
-
-Si ip_conn:192.168.2.230:peerA = 1
-Si ip_conn:192.168.2.230:peerB = 1
-Si ip_conn:192.168.2.230:peerC = 1
-ip_conn:192.168.2.230:peerD = RECHAZADO
+Max 3 connections per IP:
+ip_conn:{192.168.2.230}:{peerA} = 1  ✓
+ip_conn:{192.168.2.230}:{peerB} = 1  ✓
+ip_conn:{192.168.2.230}:{peerC} = 1  ✓
+ip_conn:{192.168.2.230}:{peerD} = REJECTED  ✗
 ```
 
 ---
@@ -352,23 +345,23 @@ ip_conn:192.168.2.230:peerD = RECHAZADO
 
 | Métrica | Tipo | Descripción |
 |---|---|---|
-| `p2p_peers_connected` | Gauge | Peers conectados actualmente |
-| `p2p_connections_total` | Counter | Conexiones totales abiertas |
-| `p2p_connections_closed_total` | Counter | Conexiones totales cerradas |
-| `p2p_messages_received_total` | Counter | Mensajes recibidos por tipo |
-| `p2p_messages_sent_total` | Counter | Mensajes enviados por tipo |
-| `p2p_peers_identified_total` | Counter | Peers identificados (identify protocol) |
-| `p2p_bandwidth_bytes_total` | Counter | Bytes transmitidos |
-| `p2p_swarm_dial_errors_total` | Counter | Errores de dial |
+| `ebpf_node_peers_connected` | IntGauge | Peers conectados (por status) |
+| `ebpf_node_messages_received_total` | IntCounter | Mensajes recibidos (por tipo) |
+| `ebpf_node_messages_sent_total` | IntCounter | Mensajes enviados total |
+| `ebpf_node_messages_sent_by_type_total` | IntCounter | Mensajes enviados por tipo |
+| `ebpf_node_bandwidth_sent_bytes_total` | IntCounter | Bytes enviados |
+| `ebpf_node_bandwidth_received_bytes_total` | IntCounter | Bytes recibidos |
+| `ebpf_node_swarm_dial_errors_total` | IntCounter | Errores de dial |
+| `ebpf_node_gossip_packets_trace_total` | IntCounter | Packet trace por sender+type |
 
 ---
 
 ## Referencias
 
-- [ADR-005: libp2p Networking](https://github.com/87maxi/ebpf-blockchain/blob/main/docs/adr/005-libp2p-networking.md)
+- [ADR-005: libp2p Networking](../adr/005-libp2p-networking.md)
 - [swarm.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/p2p/swarm.rs)
 - [behaviour.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/p2p/behaviour.rs)
-- [sync.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/p2p/sync.rs)
 - [event_loop.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/p2p/event_loop.rs)
+- [sync.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/p2p/sync.rs)
 - [libp2p Documentation](https://docs.libp2p.io/)
-- [Gossipsub 1.1 Specification](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.1.md)
+- [Gossipsub 1.1 Spec](https://github.com/libp2p/specs/blob/master/pubsub/gossipsub/gossipsub-v1.1.md)

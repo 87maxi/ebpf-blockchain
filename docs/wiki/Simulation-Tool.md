@@ -6,72 +6,69 @@ Herramienta de simulación de tráfico blockchain realista con capacidades de at
 
 ## Arquitectura del Simulador
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                  EBPF SIMULATION TOOL                                │
-│                                                                      │
-│  ┌──────────────────────────────────────────────────────────────┐   │
-│  │                  CLI Interface                               │   │
-│  │                                                              │   │
-│  │  ebpf-simulation --nodes 5 --duration 300 \                  │   │
-│  │    --load-pattern realistic --malicious-rate 0.3             │   │
-│  │    --rpc-port 8080 --ws-port 9092                            │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │   │
-│                             │                                        │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │   │
-│  │              Traffic Generator Engine                        │   │
-│  │                                                              │   │
-│  │  ┌─────────────────┐    ┌─────────────────┐                 │   │
-│  │  │ Load Pattern    │    │ Malicious Rate  │                 │   │
-│  │  │                 │    │ Controller      │                 │   │
-│  │  │ realistic:      │    │                 │                 │   │
-│  │  │  · Low (0-15s)  │    │ malicious-rate: │                 │   │
-│  │  │  · Medium(15-30)│    │  0.0 = clean    │                 │   │
-│  │  │  · High (30-45) │    │  0.3 = 30% mal  │                 │   │
-│  │  │  · Peak  (45-60)│    │  1.0 = all mal  │                 │   │
-│  │  │                 │    │                 │                 │   │
-│  │  │ constant: all   │    │ Determines      │                 │   │
-│  │  │   phases same   │    │ how many txs   │                 │   │
-│  │  │                 │    │ are malicious  │                 │   │
-│  │  │ attack: max     │    │                │                 │   │
-│  │  │   malicious     │    │                │                 │   │
-│  │  └─────────────────┘    └─────────────────┘                 │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │   │
-│                             │                                        │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │   │
-│  │              Transaction Factory                             │   │
-│  │                                                              │   │
-│  │  ┌──────────────────── NORMAL ─────────────────────┐        │   │
-│  │  │ · Transfer          · ContractCall              │        │   │
-│  │  │ · Stake             · Governance                │        │   │
-│  │  └────────────────────────────────────────────────┘        │   │
-│  │                                                              │   │
-│  │  ┌──────────────────── MALICIOUS ──────────────────┐        │   │
-│  │  │ · ReplayAttack      · DoubleSpend               │        │   │
-│  │  │ · SybilTx           · DDoSTx                    │        │   │
-│  │  └────────────────────────────────────────────────┘        │   │
-│  │                                                              │   │
-│  │  Each transaction:                                           │   │
-│  │  ├── Deterministic RNG (seeded for reproducibility)          │   │
-│  │  ├── Per-sender nonce tracking (incremental)                 │   │
-│  │  ├── Jittered intervals (avoid perfect timing)               │   │
-│  │  └── JSON payload → POST /api/v1/transactions               │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │   │
-│                             │                                        │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │   │
-│  │              WebSocket Monitor                               │   │
-│  │                                                              │   │
-│  │  ┌────────────────────────────────────────────────────┐      │   │
-│  │  │ Events received from node WebSocket (/ws):         │      │   │
-│  │  │ · block_proposed     → log block height           │      │   │
-│  │  │ · block_validated    → confirm finality           │      │   │
-│  │  │ · transaction        → track tx throughput        │      │   │
-│  │  │ · peer_connected     → monitor network growth     │      │   │
-│  │  │ · security_alert     → detect attack impact       │      │   │
-│  │  │ · slashing_event     → verify slashing works      │      │   │
-│  │  └────────────────────────────────────────────────────┘      │   │
-│  └──────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph SimTool["EBPF SIMULATION TOOL"]
+        direction TB
+
+        subgraph CLI["CLI Interface"]
+            C1["ebpf-simulation --nodes 5 --duration 300"]
+            C2["--load-pattern realistic --malicious-rate 0.3"]
+            C3["--rpc-port 8080 --ws-port 9092"]
+        end
+
+        subgraph TrafficGen["Traffic Generator Engine"]
+            direction LR
+            subgraph LoadPattern["Load Pattern"]
+                LP1["realistic:<br/>Low(0-15s), Medium(15-30), High(30-45), Peak(45-60)"]
+                LP2["constant: all phases same"]
+                LP3["attack: max malicious"]
+            end
+
+            subgraph MalRate["Malicious Rate Controller"]
+                MR1["malicious-rate: 0.0 = clean, 0.3 = 30% mal, 1.0 = all mal"]
+                MR2["Determines how many txs are malicious"]
+            end
+        end
+
+        subgraph TxFactory["Transaction Factory"]
+            direction TB
+            subgraph Normal["NORMAL"]
+                N1["Transfer"]
+                N2["ContractCall"]
+                N3["Stake"]
+                N4["Governance"]
+            end
+
+            subgraph Malicious["MALICIOUS"]
+                M1["ReplayAttack"]
+                M2["DoubleSpend"]
+                M3["SybilTx"]
+                M4["DDoSTx"]
+            end
+
+            TF1["Deterministic RNG (seeded)"]
+            TF2["Per-sender nonce tracking"]
+            TF3["Jittered intervals"]
+            TF4["JSON payload → POST /api/v1/transactions"]
+        end
+
+        subgraph WsMonitor["WebSocket Monitor"]
+            W1["block_proposed → log block height"]
+            W2["block_validated → confirm finality"]
+            W3["transaction → track tx throughput"]
+            W4["peer_connected → monitor network growth"]
+            W5["security_alert → detect attack impact"]
+            W6["slashing_event → verify slashing works"]
+        end
+    end
+
+    CLI --> TrafficGen
+    TrafficGen --> TxFactory
+    TxFactory --> WsMonitor
+    style CLI fill:#333,color:#fff
+    style TrafficGen fill:#2196f3,color:#fff
+    style WsMonitor fill:#4caf50,color:#fff
 ```
 
 ---
@@ -127,28 +124,51 @@ ebpf-simulation --nodes 3 --duration 60 \
 
 Ciclo de 60 segundos con fases variables:
 
+```mermaid
+xychart-beta
+    title "Transactions per second (Realistic Load Pattern)"
+    x-axis [0s, 15s, 30s, 45s, 60s, 75s, 90s, 105s, 120s]
+    y-axis "tx/s" 0 --> 12
+    bar [2, 2, 4, 4, 8, 8, 10, 10, 8, 6, 4, 2, 2, 4, 6, 8, 10, 10, 8, 6, 4, 2]
+
+    title "Fases del Patrón"
+    x-axis ["0-15s", "15-30s", "30-45s", "45-60s"]
+    y-axis "tx/s" 0 --> 12
+    bar [2, 4, 8, 10]
+
+    title "Descripción de Fases"
+    x-axis [Low, Medium, High, Peak]
+    y-axis "Load" 0 --> 10
+    bar [2, 4, 8, 10]
 ```
-┌────────────────────────────────────────────────────────────────┐
-│  Transactions per second                                       │
-│                                                                │
-│  10 ┤                    ┌──────┐                            │
-│     │                    │PEAK  │                            │
-│   8 ┤              ┌─────┤      ├─────┐                      │
-│     │         ┌────┤     │      │     │                      │
-│   6 ┤    ┌────┤    │     │      │     │    ┌────┐            │
-│     │    │HIGH│    │     │      │     │    │LOW │            │
-│   4 ┤    │    │MEDIUM│   │      │     │    │    │            │
-│     │ LOW  │    │    │     │      │     │    │    │            │
-│   2 ┤──────┤    │    │     │      │     │    │    │            │
-│     │      │    │    │     │      │     │    │    │            │
-│   0 ┼──────┼────┼────┼─────┼──────┼─────┼────┼────┼── time (s)  │
-│     0     15   30    45    60     75    90   105  120            │
-│                                                                │
-│  Fase Low:      0-15s    (2 tx/s)    — Horario nocturno        │
-│  Fase Medium:  15-30s   (4 tx/s)    — Horario laboral temprano │
-│  Fase High:    30-45s   (8 tx/s)    — Horario laboral pico     │
-│  Fase Peak:    45-60s   (10 tx/s)   — Eventos especiales       │
-└────────────────────────────────────────────────────────────────┘
+
+**O alternativa (flowchart):**
+
+```mermaid
+graph LR
+    subgraph Low["Fase LOW 0-15s<br/>2 tx/s — Horario nocturno"]
+        L1["Bajo tráfico"]
+    end
+
+    subgraph Medium["Fase MEDIUM 15-30s<br/>4 tx/s — Horario laboral temprano"]
+        M1["Tráfico moderado"]
+    end
+
+    subgraph High["Fase HIGH 30-45s<br/>8 tx/s — Horario laboral pico"]
+        H1["Alto tráfico"]
+    end
+
+    subgraph Peak["Fase PEAK 45-60s<br/>10 tx/s — Eventos especiales"]
+        P1["Máximo tráfico"]
+    end
+
+    Low --> Medium --> High --> Peak
+    Peak --> Low
+
+    style Low fill:#e8f5e9,color:#000
+    style Medium fill:#fff3e0,color:#000
+    style High fill:#ffebee,color:#000
+    style Peak fill:#f44336,color:#fff
 ```
 
 ### Constant
@@ -193,43 +213,52 @@ Máximo de transacciones maliciosas:
 
 ## Flujo de Ejecución
 
-```
-1. Parse CLI args
-        │
-        ▼
-2. Initialize RNG with deterministic seed
-        │
-        ▼
-3. Connect to node WebSocket (/ws)
-        │
-        ▼
-4. Start transaction generation loop
-        │
-        ├─ Calculate load based on phase
-        ├─ Determine if malicious (based on rate)
-        ├─ Select transaction type
-        ├─ Generate payload (deterministic)
-        ├─ Track nonce per sender (incremental)
-        ├─ Add jitter to interval
-        ├─ POST to /api/v1/transactions
-        └─ Log result
-        │
-        ▼
-5. Monitor WebSocket events
-        │
-        ├─ block_proposed → Log height
-        ├─ transaction → Track throughput
-        ├─ security_alert → Log alert type
-        └─ slashing_event → Verify slashing
-        │
-        ▼
-6. On completion:
-        │
-        ├─ Print summary statistics
-        ├─ Transaction counts by type
-        ├─ Accepted vs rejected rates
-        ├─ Security alerts triggered
-        └─ Slashing events detected
+```mermaid
+flowchart TB
+    Start["1. Parse CLI args"] --> RNG["2. Initialize RNG with deterministic seed"]
+    RNG --> WS["3. Connect to node WebSocket (/ws)"]
+    WS --> GenLoop["4. Start transaction generation loop"]
+
+    subgraph GenSteps["Transaction Generation Steps"]
+        direction TB
+        G1["Calculate load based on phase"]
+        G2["Determine if malicious (based on rate)"]
+        G3["Select transaction type"]
+        G4["Generate payload (deterministic)"]
+        G5["Track nonce per sender (incremental)"]
+        G6["Add jitter to interval"]
+        G7["POST to /api/v1/transactions"]
+        G8["Log result"]
+    end
+
+    GenLoop --> GenSteps
+    GenSteps --> WsMonitor["5. Monitor WebSocket events"]
+
+    subgraph WsEvents["WebSocket Events"]
+        direction TB
+        W1["block_proposed → Log height"]
+        W2["transaction → Track throughput"]
+        W3["security_alert → Log alert type"]
+        W4["slashing_event → Verify slashing"]
+    end
+
+    WsMonitor --> WsEvents
+    WsEvents --> Complete["6. On completion"]
+
+    subgraph Summary["Summary Output"]
+        direction TB
+        S1["Print summary statistics"]
+        S2["Transaction counts by type"]
+        S3["Accepted vs rejected rates"]
+        S4["Security alerts triggered"]
+        S5["Slashing events detected"]
+    end
+
+    Complete --> Summary
+
+    style Start fill:#2196f3,color:#fff
+    style Complete fill:#ff9800,color:#000
+    style Summary fill:#4caf50,color:#fff
 ```
 
 ---
@@ -279,33 +308,47 @@ Slashing events: 1
 
 ## Integración con el Sistema
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                  Simulation Impact                          │
-│                                                             │
-│  Normal Traffic:                                            │
-│  ebpf-simulation ──POST /api/v1/transactions──► ebpf-node   │
-│                    ◄── 201 Created / 400 Error              │
-│  ebpf-simulation ──WS /ws──► ebpf-node                     │
-│                    ◄── block_proposed, transaction events   │
-│                                                             │
-│  Malicious Traffic:                                         │
-│  ebpf-simulation ──POST /api/v1/transactions──► ebpf-node   │
-│  (ReplayAttack)              ◄── 400 invalid_nonce          │
-│  (SybilTx)                   ◄── Security alert triggered   │
-│  (DDoS)                      ◄── Memory pressure            │
-│                                                             │
-│  Monitoring:                                                │
-│  ebpf-node ──Prometheus metrics──► Prometheus               │
-│  ebpf-node ──Structured logs──► Promtail ──► Loki           │
-│  Grafana ──queries──► Prometheus + Loki                     │
-│                                                             │
-│  Result:                                                  │
-│  · Dashboards show load increase                          │
-│  · Alerts fire when thresholds exceeded                   │
-│  · Security modules activate (replay, sybil)              │
-│  · Slashing triggers on double-vote                       │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph Simulation["ebpf-simulation"]
+        direction TB
+        ST1["Normal Traffic: POST /api/v1/transactions"]
+        ST2["WebSocket /ws → block_proposed, transaction events"]
+        ST3["Malicious: ReplayAttack → 400 invalid_nonce"]
+        ST4["Malicious: SybilTx → Security alert"]
+        ST5["Malicious: DDoS → Memory pressure"]
+    end
+
+    subgraph Node["ebpf-node"]
+        direction TB
+        N1["Accept/Reject transactions"]
+        N2["Security modules (replay, sybil)"]
+        N3["Slashing on double-vote"]
+    end
+
+    subgraph Monitoring["Monitoring Stack"]
+        direction TB
+        M1["Prometheus metrics"]
+        M2["Promtail → Loki (logs)"]
+        M3["Grafana queries → Prometheus + Loki"]
+    end
+
+    subgraph Results["Result"]
+        direction TB
+        R1["Dashboards show load increase"]
+        R2["Alerts fire when thresholds exceeded"]
+        R3["Security modules activate"]
+        R4["Slashing triggers on double-vote"]
+    end
+
+    Simulation --> Node
+    Node --> Monitoring
+    Monitoring --> Results
+
+    style Simulation fill:#2196f3,color:#fff
+    style Node fill:#ff9800,color:#000
+    style Monitoring fill:#4caf50,color:#fff
+    style Results fill:#9c27b0,color:#fff
 ```
 
 ---

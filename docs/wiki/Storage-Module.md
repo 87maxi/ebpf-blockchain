@@ -6,66 +6,59 @@ Base de datos RocksDB embebida: modelado de datos, persistencia, backup y recove
 
 ## Arquitectura de Storage
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    STORAGE LAYER (RocksDB)                       │
-│                                                                  │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │                  Application API                         │   │
-│  │  (api/, consensus/, security/, p2p/)                     │   │
-│  └──────────────────────┬───────────────────────────────────┘   │
-│                         │                                        │
-│  ┌──────────────────────▼───────────────────────────────────┐   │
-│  │              db/rocksdb.rs                               │   │
-│  │  ┌────────────────────────────────────────────────────┐  │   │
-│  │  │  RocksDB Instance                                  │  │   │
-│  │  │  · LSM-tree engine                                 │  │   │
-│  │  │  · Compresión SNAPPY                               │  │   │
-│  │  │  · Max open files: 1000                            │  │   │
-│  │  │  · Create if missing                               │  │   │
-│  │  └────────────────────────────────────────────────────┘  │   │
-│  └──────────────────────┬───────────────────────────────────┘   │
-│                         │                                        │
-│  ┌──────────────────────▼───────────────────────────────────┐   │
-│  │              db/backup.rs                                │   │
-│  │  ┌────────────────────────────────────────────────────┐  │   │
-│  │  │  Backup Manager                                    │  │   │
-│  │  │  · Scheduled backups cada 6h                       │  │   │
-│  │  │  · Latest backup symlink                           │  │   │
-│  │  │  · Auto-recovery from latest                       │  │   │
-│  │  │  · Manual backup via API                           │  │   │
-│  │  └────────────────────────────────────────────────────┘  │   │
-│  └──────────────────────────────────────────────────────────┘   │
-│                                                                  │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │                  Filesystem Layout                       │   │
-│  │                                                          │   │
-│  │  /var/lib/ebpf-blockchain/                               │   │
-│  │  ├── data/                                               │   │
-│  │  │   ├── node-1/                                        │   │
-│  │  │   │   ├── BLOCKING_STORE (blocks, txs, state)        │   │
-│  │  │   │   ├── PEERSTORE_DB (peers, addresses)            │   │
-│  │  │   │   ├── PROCESSED_DB (nonces, replay protection)   │   │
-│  │  │   │   └── validator_key (Ed25519 keypair)            │   │
-│  │  │   ├── node-2/                                        │   │
-│  │  │   └── node-3/                                        │   │
-│  │  │                                                      │   │
-│  │  └── backups/                                           │   │
-│  │      ├── node-1/                                        │   │
-│  │      │   ├── 2026-01-15T10:00:00Z/                      │   │
-│  │      │   ├── 2026-01-15T16:00:00Z/                      │   │
-│  │      │   └── latest → 2026-01-15T16:00:00Z/             │   │
-│  │      ├── node-2/                                        │   │
-│  │      └── node-3/                                        │   │
-│  └──────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Storage["STORAGE LAYER (RocksDB)"]
+        direction TB
+
+        subgraph AppAPI["Application API"]
+            A1["api/"]
+            A2["consensus/"]
+            A3["security/"]
+            A4["p2p/"]
+        end
+
+        subgraph RocksDB["db/rocksdb.rs"]
+            R1["RocksDB Instance"]
+            R2["LSM-tree engine"]
+            R3["Compresión SNAPPY"]
+            R4["Max open files: 1000"]
+            R5["Create if missing"]
+        end
+
+        subgraph Backup["db/backup.rs"]
+            B1["Backup Manager"]
+            B2["Scheduled backups cada 6h"]
+            B3["Latest backup symlink"]
+            B4["Auto-recovery from latest"]
+        end
+
+        subgraph FS["Filesystem Layout"]
+            direction TB
+            subgraph DataDir["/var/lib/ebpf-blockchain/{hostname}/"]
+                D1["BLOCKING_STORE<br/>(blocks, txs, state, consensus)"]
+                D2["PEERSTORE_DB<br/>(peers, addresses, sybil)"]
+                D3["PROCESSED_DB<br/>(nonces, replay protection)"]
+                D4["identity.key<br/>(Ed25519 keypair)"]
+            end
+
+            subgraph Backups["/var/lib/ebpf-blockchain/backups/{hostname}/"]
+                BP1["2026-01-15T10:00:00Z/"]
+                BP2["2026-01-15T16:00:00Z/"]
+                BP3["latest → 2026-01-15T16:00:00Z/"]
+            end
+        end
+    end
+
+    AppAPI --> RocksDB --> Backup
+    RocksDB --> FS
 ```
 
 ---
 
 ## Modelado de Datos
 
-### Key-Value Schemas
+### Key-Value Schema Completo
 
 #### 1. Bloques
 
@@ -73,11 +66,8 @@ Base de datos RocksDB embebida: modelado de datos, persistencia, backup y recove
 Key:   block:{height}
 Value: Block (bincode serialized)
 
-Key:   block_hash:{hash}
-Value: height (u64)  — reverse index
-
-Key:   chain_head
-Value: height (u64)  — último bloque conocido
+Key:   latest_height
+Value: u64  — último bloque conocido
 ```
 
 #### 2. Transacciones
@@ -85,41 +75,35 @@ Value: height (u64)  — último bloque conocido
 ```
 Key:   tx:{id}
 Value: Transaction (bincode serialized)
-
-Key:   tx_block:{tx_id}
-Value: height (u64)  — en qué bloque fue incluido
-
-Key:   tx_pending:{nonce}:{sender_key}
-Value: Transaction (bincode serialized)  — mempool
 ```
 
 #### 3. Estado del Nodo
 
 ```
 Key:   state:height
-Value: u64  — altura actual del chain
+Value: u64
 
 Key:   state:proposer_index
-Value: u64  — índice del proponente actual
+Value: u64
 
 Key:   state:validators
-Value: Vec<PublicKey> (bincode)  — set de validadores
+Value: Vec<String> (bincode) — peer IDs de validators
 
 Key:   state:slashed_validators
-Value: Vec<PublicKey> (bincode)  — validadores slashing
-
-Key:   state:next_nonce:{sender_key}
-Value: u64  — próximo nonce esperado por sender
+Value: Vec<String> (bincode)
 ```
 
 #### 4. Votos y Consenso
 
 ```
-Key:   vote:{height}:{validator_id}
-Value: SignedVote (bincode)
+Key:   votes:{tx_id}:{validator_id}
+Value: SignedVote (bincode) — votos individuales
 
-Key:   block_votes:{height}
-Value: Vec<SignedVote> (bincode)  — todos los votos del bloque
+Key:   votes:{tx_id}:count
+Value: u64 — cantidad de votos para tx
+
+Key:   consensus_timeout:{tx_id}
+Value: u64 — timestamp del timeout (30s)
 ```
 
 #### 5. Peers (Peer Store)
@@ -132,33 +116,33 @@ Key:   peer_info:{peer_id}
 Value: PeerInfo (bincode)
 
 Key:   peer_reputation:{peer_id}
-Value: i32  — score de reputación
+Value: i32
 
 Key:   ip_conn:{ip}:{peer_id}
-Value: u32  — contador Sybil
+Value: [u8; 1]
 
 Key:   whitelist_peer:{peer_id}
-Value: u32  = 1
+Value: [u8; 1] = 1
+
+Key:   verifying_key:{peer_id}
+Value: [u8; 32] — Ed25519 public key
 ```
 
 #### 6. Replay Protection
 
 ```
 Key:   processed_tx:{sender_key}
-Value: ProcessedTx {
-    last_nonce: u64,
-    timestamp: u64
-}
+Value: u64  — last nonce
+
+Key:   processed:{tx_id}
+Value: u64  — timestamp (para limpieza)
 ```
 
 #### 7. Slashing Events
 
 ```
-Key:   slashing:{height}:{validator_id}
-Value: SlashingEvent (bincode)
-
-Key:   slashing_index:{reason}:{height}
-Value: validator_id  — índice para consulta
+Key:   slashing:{validator_id}
+Value: Vec<SlashingEvent> (bincode)
 ```
 
 #### 8. Checkpoints
@@ -166,9 +150,14 @@ Value: validator_id  — índice para consulta
 ```
 Key:   checkpoint:{height}
 Value: Checkpoint (bincode)
+```
 
-Key:   checkpoint_index:{height}
-Value: 1  — para iteración
+#### 9. Identidad del Nodo
+
+```
+Key:   (file system)
+Path: /var/lib/ebpf-blockchain/{hostname}/identity.key
+Value: Ed25519 keypair (64 bytes: 32 private + 32 public)
 ```
 
 ---
@@ -176,7 +165,7 @@ Value: 1  — para iteración
 ## Configuración de RocksDB
 
 ```rust
-// Ubicado en: ebpf-node/src/db/rocksdb.rs
+// Ubicación: ebpf-node/src/db/rocksdb.rs
 
 let opts = Options::default()
     .create_if_missing(true)
@@ -195,12 +184,13 @@ let db = DB::open(&opts, data_path).expect("Failed to open RocksDB");
 
 | Parámetro | Valor | Propósito |
 |---|---|---|
-| `max_open_files` | 1000 | Límite de archivos abiertos simultáneos |
-| `compression_type` | SNAPPY | Compresión rápida (balance velocidad/tamaño) |
-| `max_write_buffer_number` | 4 | Máximo de memtables en memoria |
-| `min_write_buffer_number_to_merge` | 2 | Mínimo de buffers para merge |
-| `level_zero_file_num_compaction_trigger` | 4 | Nivel L0 para iniciar compaction |
-| `target_file_size_base` | 64MB | Tamaño objetivo de files por level |
+| `create_if_missing` | true | Crear DB si no existe |
+| `max_open_files` | 1000 | Límite de archivos abiertos |
+| `compression_type` | SNAPPY | Compresión rápida |
+| `max_write_buffer_number` | 4 | Máximo memtables en memoria |
+| `min_write_buffer_number_to_merge` | 2 | Mínimo buffers para merge |
+| `level_zero_file_num_compaction_trigger` | 4 | L0 files para iniciar compaction |
+| `target_file_size_base` | 64MB | Tamaño objetivo por level |
 
 ---
 
@@ -208,80 +198,38 @@ let db = DB::open(&opts, data_path).expect("Failed to open RocksDB");
 
 ### Backup Schedule
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                  Backup Scheduler                          │
-│                                                            │
-│  Cada 6 horas:                                             │
-│  ┌──────────────────────────────────────────────────────┐ │
-│  │ 00:00 → Backup completo                              │ │
-│  │ 06:00 → Backup completo                              │ │
-│  │ 12:00 → Backup completo                              │ │
-│  │ 18:00 → Backup completo                              │ │
-│  └──────────────────────────────────────────────────────┘ │
-│                                                            │
-│  Retención: Últimos 7 backups                              │
-│  Cleanup automático de backups antiguos                    │
-└────────────────────────────────────────────────────────────┘
-```
+```mermaid
+flowchart LR
+    subgraph Schedule["Cada 6 horas (00:00, 06:00, 12:00, 18:00)"]
+        direction TB
+        S1["1. Crear timestamp: 2026-01-15T10:00:00Z"]
+        S2["2. Backup dir: backups/{hostname}/{timestamp}/"]
+        S3["3. RocksDB backup_to_dir()"]
+        S4["4. Actualizar symlink latest"]
+        S5["5. Cleanup: mantener últimos 7 backups"]
+        S6["6. backup_created_total.inc()"]
+    end
 
-### Backup Process
-
-```rust
-fn create_backup(&self) -> Result<String> {
-    // 1. Crear timestamp del backup
-    let timestamp = Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
-    let backup_dir = format!(
-        "/var/lib/ebpf-blockchain/backups/{}/{}",
-        hostname, timestamp
-    );
-    
-    // 2. Crear snapshot de RocksDB
-    let snapshot = self.db.snapshot();
-    
-    // 3. Exportar datos al directorio de backup
-    self.db.backup_to_dir(&backup_dir, true)?;
-    
-    // 4. Actualizar symlink "latest"
-    std::os::unix::fs::symlink(&backup_dir, latest_path)?;
-    
-    // 5. Cleanup de backups antiguos (> 7)
-    self.cleanup_old_backups()?;
-    
-    // 6. Métrica
-    backup_created_total.inc();
-    
-    Ok(timestamp)
-}
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    style S6 fill:#4caf50,color:#fff
 ```
 
 ### Recovery Process
 
-```
-Nodo inicia
-        │
-        ▼
-1. Verificar si data_path existe
-        │
-        ├─ SÍ → Abrir RocksDB normalmente
-        │
-        └─ NO → Buscar backup más reciente
-                    │
-                    ▼
-            2. /var/lib/ebpf-blockchain/backups/{host}/latest
-                    │
-                    ▼
-            3. Restaurar desde "latest"
-                    │
-                    ▼
-            4. Abrir RocksDB con datos restaurados
-                    │
-                    ▼
-            5. Verificar chain_head vs último checkpoint
-                    │
-                    ├─ Chain_head >= checkpoint → OK
-                    │
-                    └─ Chain_head < checkpoint → Replay desde checkpoint
+```mermaid
+flowchart TD
+    Start["Nodo inicia → init_db()"] --> Check{"¿data_path existe?"}
+
+    Check -->|SÍ| OpenDB["Abrir RocksDB normalmente"]
+    Check -->|NO| FindBackup["Buscar backup más reciente"]
+
+    FindBackup --> Latest["backups/{hostname}/latest"]
+    Latest --> Restore["Restaurar desde latest"]
+    Restore --> OpenRestored["Abrir RocksDB con datos restaurados"]
+    OpenRestored --> Verify["Verificar latest_height vs último checkpoint"]
+
+    style OpenDB fill:#4caf50,color:#fff
+    style Verify fill:#4caf50,color:#fff
 ```
 
 ---
@@ -292,67 +240,20 @@ Nodo inicia
 
 ```rust
 // Insertar bloque
-fn store_block(&self, block: &Block) -> Result<()> {
-    // 1. Serializar y almacenar
-    let value = bincode::serialize(block)?;
-    self.db.put(format!("block:{}", block.height), value)?;
-    
-    // 2. Índice inverso por hash
-    let value = bincode::serialize(&block.height)?;
-    self.db.put(format!("block_hash:{}", hex::encode(block.hash)), value)?;
-    
-    // 3. Actualizar chain head
-    let value = bincode::serialize(&block.height)?;
-    self.db.put("chain_head", value)?;
-    
+fn store_block(&self, block: &Block) -> anyhow::Result<()> {
+    let block_data = bincode::serialize(block)?;
+    self.db.put(format!("block:{}", block.height), block_data)?;
+    self.db.put(b"latest_height", bincode::serialize(&block.height)?)?;
     Ok(())
 }
 
 // Obtener bloque por height
-fn get_block(&self, height: u64) -> Result<Option<Block>> {
+fn get_block(&self, height: u64) -> anyhow::Result<Option<Block>> {
     let key = format!("block:{}", height);
-    match self.db.get(key)? {
+    match self.db.get(key.as_bytes())? {
         Some(bytes) => Ok(Some(bincode::deserialize(&bytes)?)),
         None => Ok(None),
     }
-}
-
-// Obtener bloque por hash
-fn get_block_by_hash(&self, hash: &[u8; 32]) -> Result<Option<Block>> {
-    let height_bytes = self.db.get(format!("block_hash:{}", hex::encode(hash)))?;
-    match height_bytes {
-        Some(bytes) => {
-            let height: u64 = bincode::deserialize(&bytes)?;
-            self.get_block(height)
-        }
-        None => Ok(None),
-    }
-}
-```
-
-### Mempool Operations
-
-```rust
-// Agregar transacción pendiente
-fn add_pending_tx(&self, tx: &Transaction) -> Result<()> {
-    let key = format!("tx_pending:{}:{}", tx.nonce, hex::encode(tx.sender));
-    let value = bincode::serialize(tx)?;
-    self.db.put(key, value)?;
-    Ok(())
-}
-
-// Remover transacción confirmada
-fn remove_confirmed_tx(&self, tx_id: &str) -> Result<()> {
-    self.db.delete(format!("tx:{}", tx_id))?;
-    // Buscar y remover de mempool
-    // ...
-    Ok(())
-}
-
-// Obtener top N transacciones pendientes
-fn get_pending_txs(&self, limit: usize) -> Result<Vec<Transaction>> {
-    // Iterar tx_pending:{*} y devolver limit
-    Ok(txs)
 }
 ```
 
@@ -362,19 +263,15 @@ fn get_pending_txs(&self, limit: usize) -> Result<Vec<Transaction>> {
 
 | Métrica | Tipo | Descripción |
 |---|---|---|
-| `db_operations_total` | Counter | Operaciones totales de DB (put/get/delete) |
-| `db_write_rate` | Gauge | Rate de escrituras por segundo |
-| `db_size_bytes` | Gauge | Tamaño actual de la base de datos |
-| `db_compaction_count` | Counter | Compacciones realizadas |
-| `backup_created_total` | Counter | Backups creados |
-| `backup_recovery_count` | Counter | Recoveries ejecutados |
+| `ebpf_node_rocksdb_write_rate_bytes_total` | IntCounter | Bytes escritos en RocksDB |
+| `ebpf_node_rocksdb_db_size_bytes` | IntGauge | Tamaño actual de la DB |
+| `backup_created_total` | IntCounter | Backups creados |
 
 ---
 
 ## Referencias
 
-- [ADR-004: RocksDB Storage](https://github.com/87maxi/ebpf-blockchain/blob/main/docs/adr/004-rocksdb-storage.md)
+- [ADR-004: RocksDB Storage](../adr/004-rocksdb-storage.md)
 - [rocksdb.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/db/rocksdb.rs)
 - [backup.rs](https://github.com/87maxi/ebpf-blockchain/blob/main/ebpf-node/ebpf-node/src/db/backup.rs)
 - [RocksDB Documentation](https://rocksdb.org/docs/)
-- [bincode Documentation](https://github.com/bincode-org/bincode)
