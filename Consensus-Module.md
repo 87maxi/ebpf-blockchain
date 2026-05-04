@@ -6,46 +6,46 @@ Consenso Proof of Stake con rotación de proponentes, quorum 2/3, firmas Ed25519
 
 ## Arquitectura del Consenso
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                        CONSENSUS POSE                                 │
-│                                                                       │
-│  ┌────────────────────┐  ┌────────────────────┐  ┌────────────────┐  │
-│  │ Proposer Rotation  │  │ Quorum Verification│  │ Slashing       │  │
-│  │ ───────────────────│  │ ───────────────────│  │ Mechanism      │  │
-│  │                    │  │                    │  │                │  │
-│  │ height % validators│  │ (total * 2 + 2) / 3│  │ DOUBLE_VOTE    │  │
-│  │ Round-robin        │  │ = ceil(2/3 * N)   │  │ OFFLINE        │  │
-│  │ Deterministic      │  │ Supermajority      │  │ INVALID_BLOCK  │  │
-│  │ No handshake       │  │ 3 validators: 2    │  │                │  │
-│  │                    │  │ 5 validators: 4    │  │                │  │
-│  │ validator_peers:   │  │ 7 validators: 5    │  │                │  │
-│  │   Arc<Mutex<Vec>>  │  │                    │  │                │  │
-│  │                    │  │ verify_vote():     │  │                │  │
-│  │ proposer_rotation: │  │  1. Is validator?  │  │                │  │
-│  │   Arc<Mutex<u64>>  │  │  2. Ed2v219 sig?  │  │                │  │
-│  │                    │  │  3. No double-vote │  │                │  │
-│  └────────────────────┘  └────────────────────┘  └────────────────┘  │
-│                                                                       │
-│  ┌──────────────────────────────────────────────────────────────┐    │
-│  │                    Block Lifecycle                           │    │
-│  │                                                              │    │
-│  │  [Pending Txs] → [Proposer select] → [Create Block]         │    │
-│  │       → [Sign Ed25519] → [Gossip Broadcast]                  │    │
-│  │       → [Peers verify + vote] → [Collect 2/3 votes]          │    │
-│  │       → [Block finalized] → [Append chain → RocksDB]         │    │
-│  │       → [Checkpoint cada 100 blocks]                          │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-│                                                                       │
-│  ┌──────────────────────────────────────────────────────────────┐    │
-│  │                    Consensus Timeout                         │    │
-│  │                                                              │    │
-│  │  CONSENSUS_ROUND_TIMEOUT_SECS = 30                           │    │
-│  │  · Si no hay quorum en 30s → limpiar estado de votes        │    │
-│  │  · Keys cleanup: votes:{tx_id}:*                             │    │
-│  │  · Timeout marker: consensus_timeout:{tx_id}                 │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Consensus["CONSENSUS PoS"]
+        direction TB
+
+        subgraph Proposer["Proposer Rotation"]
+            P1["height % validators"]
+            P2["Round-robin"]
+            P3["Deterministic<br/>No handshake"]
+            P4["validator_peers:<br/>Arc&lt;Mutex&lt;Vec&gt;&gt;"]
+            P5["proposer_rotation:<br/>Arc&lt;Mutex&lt;u64&gt;&gt;"]
+        end
+
+        subgraph Quorum["Quorum Verification"]
+            Q1["(total * 2 + 2) / 3<br/>= ceil(2/3 * N)"]
+            Q2["Supermajority<br/>3 validators: 2<br/>5 validators: 4<br/>7 validators: 5"]
+            Q3["verify_vote():<br/>1. Is validator?<br/>2. Ed25519 sig?<br/>3. No double-vote"]
+        end
+
+        subgraph Slashing["Slashing Mechanism"]
+            S1["DOUBLE_VOTE"]
+            S2["OFFLINE"]
+            S3["INVALID_BLOCK"]
+        end
+
+        subgraph BlockLifecycle["Block Lifecycle"]
+            B1["[Pending Txs]"] --> B2["[Proposer select]"] --> B3["[Create Block]"]
+            B3 --> B4["[Sign Ed25519]"] --> B5["[Gossip Broadcast]"]
+            B5 --> B6["[Peers verify + vote]"] --> B7["[Collect 2/3 votes]"]
+            B7 --> B8["[Block finalized]"] --> B9["[Append chain → RocksDB]"]
+            B9 --> B10["[Checkpoint cada 100 blocks]"]
+        end
+
+        subgraph Timeout["Consensus Timeout"]
+            T1["CONSENSUS_ROUND_TIMEOUT_SECS = 30"]
+            T2["Si no hay quorum en 30s → limpiar estado de votes"]
+            T3["Keys cleanup: votes:{tx_id}:*"]
+            T4["Timeout marker: consensus_timeout:{tx_id}"]
+        end
+    end
 ```
 
 ---
@@ -70,12 +70,16 @@ pub fn get_next_proposer(&self) -> Option<String> {
 
 ### Ejemplo de Rotación (3 validators)
 
-```
-Height 0 → Validator 0  (idx=0, next idx=1)
-Height 1 → Validator 1  (idx=1, next idx=2)
-Height 2 → Validator 2  (idx=2, next idx=0)
-Height 3 → Validator 0  (idx=0, next idx=1)
-...
+```mermaid
+graph LR
+    H0["Height 0"] -->|"idx=0"| V0["Validator 0"]
+    V0 -->|"next idx=1"| H1["Height 1"]
+    H1 -->|"idx=1"| V1["Validator 1"]
+    V1 -->|"next idx=2"| H2["Height 2"]
+    H2 -->|"idx=2"| V2["Validator 2"]
+    V2 -->|"next idx=0 (wrap)"| H3["Height 3"]
+    H3 -->|"idx=0"| V0
+    H3 -->|"next idx=1"| H1
 ```
 
 ### Propiedades
@@ -140,12 +144,30 @@ pub struct Block {
 
 ### Hash del Bloque
 
-```
-Block Hash = SHA-256(
-    height + parent_hash + proposer + timestamp +
-    transactions_joined_with_comma +
-    quorum_votes + total_validators
-)
+```mermaid
+flowchart LR
+    subgraph inputs["SHA-256 Inputs"]
+        I1["height"]
+        I2["parent_hash"]
+        I3["proposer"]
+        I4["timestamp"]
+        I5["transactions_joined_with_comma"]
+        I6["quorum_votes"]
+        I7["total_validators"]
+    end
+
+    subgraph hash["Block Hash = SHA-256(...)"]
+        H["0x{hex hash}"]
+    end
+
+    I1 --> hash
+    I2 --> hash
+    I3 --> hash
+    I4 --> hash
+    I5 --> hash
+    I6 --> hash
+    I7 --> hash
+    hash --> H
 ```
 
 ---
@@ -334,11 +356,17 @@ pub fn create_checkpoint(&self, block: &Block) -> anyhow::Result<Checkpoint> {
 
 ### Frecuencia
 
-```
-Cada 100 bloques se genera un Checkpoint:
-  Block 100 → Checkpoint(height=100)
-  Block 200 → Checkpoint(height=200)
-  ...
+```mermaid
+flowchart LR
+    B100["Block 100"] --> CP100["Checkpoint(height=100)"]
+    B200["Block 200"] --> CP200["Checkpoint(height=200)"]
+    B300["Block 300"] --> CP300["Checkpoint(height=300)"]
+    B400["Block 400"] --> CP400["Checkpoint(height=400)"]
+
+    style CP100 fill:#4caf50,color:#fff
+    style CP200 fill:#4caf50,color:#fff
+    style CP300 fill:#4caf50,color:#fff
+    style CP400 fill:#4caf50,color:#fff
 ```
 
 ### Propósito

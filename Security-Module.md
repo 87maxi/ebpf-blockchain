@@ -6,44 +6,42 @@ Módulos de seguridad del nodo eBPF: Replay Protection, Sybil Protection, Eclips
 
 ## Arquitectura de Seguridad
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                    DEFENSE IN DEPTH                                   │
-│                                                                       │
-│  ┌──────────────────────────────────────────────────────────────┐   │
-│  │  CAPA 5: APPLICATION (Consensus)                             │   │
-│  │  · Slashing por double-vote                                  │   │
-│  │  · Quorum 2/3 requerido                                      │   │
-│  │  · Validación de firmas Ed2v219                              │   │
-│  │  · Consensus timeout (30s)                                   │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │
-│                             │                                       │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │
-│  │  CAPA 4: NETWORK (P2P)                                       │   │
-│  │  · Anti-eclipse (diversidad de IPs)                          │   │
-│  │  · Rate limiting por peer                                    │   │
-│  │  · mDNS local discovery                                      │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │
-│                             │                                       │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │
-│  │  CAPA 3: HOST (Security Modules)                             │   │
-│  │  · Replay Protection (nonce incremental, timestamp)          │   │
-│  │  · Sybil Protection (máx 3 conexiones/IP, whitelist)         │   │
-│  │  · Peer Store (direcciones persistentes)                     │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │
-│                             │                                       │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │
-│  │  CAPA 2: KERNEL (eBPF/XDP)                                   │   │
-│  │  · Blacklist LPM Trie (descarte a nivel driver)              │   │
-│  │  · Whitelist LPM Trie (solo peers autorizados)               │   │
-│  └──────────────────────────┬───────────────────────────────────┘   │
-│                             │                                       │
-│  ┌──────────────────────────▼───────────────────────────────────┐   │
-│  │  CAPA 1: HARDWARE (LXC)                                      │   │
-│  │  · Aislamiento de containers                                 │   │
-│  │  · Network namespace dedicado                                │   │
-│  └──────────────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Defense["DEFENSE IN DEPTH"]
+        direction TB
+
+        subgraph L5["CAPA 5: APPLICATION (Consensus)"]
+            L5A["Slashing por double-vote"]
+            L5B["Quorum 2/3 requerido"]
+            L5C["Validación de firmas Ed25519"]
+            L5D["Consensus timeout (30s)"]
+        end
+
+        subgraph L4["CAPA 4: NETWORK (P2P)"]
+            L4A["Anti-eclipse (diversidad de IPs)"]
+            L4B["Rate limiting por peer"]
+            L4C["mDNS local discovery"]
+        end
+
+        subgraph L3["CAPA 3: HOST (Security Modules)"]
+            L3A["Replay Protection<br/>(nonce incremental, timestamp)"]
+            L3B["Sybil Protection<br/>(máx 3 conexiones/IP, whitelist)"]
+            L3C["Peer Store<br/>(direcciones persistentes)"]
+        end
+
+        subgraph L2["CAPA 2: KERNEL (eBPF/XDP)"]
+            L2A["Blacklist LPM Trie<br/>(descarte a nivel driver)"]
+            L2B["Whitelist LPM Trie<br/>(solo peers autorizados)"]
+        end
+
+        subgraph L1["CAPA 1: HARDWARE (LXC)"]
+            L1A["Aislamiento de containers"]
+            L1B["Network namespace dedicado"]
+        end
+    end
+
+    L5 --> L4 --> L3 --> L2 --> L1
 ```
 
 ---
@@ -60,44 +58,38 @@ Prevenir que transacciones o votos sean reutilizados (replay attack) validando q
 
 ### Mecanismo
 
-```
-Transacción llega con nonce N
-        │
-        ▼
-┌───────────────────────────────────┐
-│ 1. Validar timestamp (300s max)  │
-│    tx.is_timestamp_valid()        │
-│    NOW - timestamp <= 300s        │
-│                                   │
-│    NO → RECHAZADO (expired)       │
-│    SÍ → continuar                  │
-└──────────────┬────────────────────┘
-               │
-               ▼
-┌───────────────────────────────────┐
-│ 2. Verificar si tx ya procesada  │
-│    replay_protection.is_processed │
-│                                   │
-│    SÍ → RECHAZADO (duplicate_tx)  │
-│    NO → continuar                  │
-└──────────────┬────────────────────┘
-               │
-               ▼
-┌───────────────────────────────────┐
-│ 3. Validar nonce incremental     │
-│    replay_protection.validate_    │
-│    nonce(sender, N)               │
-│                                   │
-│    last_nonce >= N → RECHAZADO    │
-│    last_nonce == N-1 → ACEPTADO   │
-└──────────────┬────────────────────┘
-               │
-               ▼
-┌───────────────────────────────────┐
-│ 4. Registrar en DB:              │
-│    · update_nonce(sender, N+1)    │
-│    · mark_processed(tx_id, ts)    │
-└───────────────────────────────────┘
+```mermaid
+flowchart TD
+    Start["Transacción llega con nonce N"] --> TS["1. Validar timestamp (300s max)<br/>tx.is_timestamp_valid()<br/>NOW - timestamp <= 300s"]
+
+    TS -->|NO| Expired["RECHAZADO (expired)"]
+    TS -->|SÍ| Check
+
+    subgraph Check["2. Verificar si tx ya procesada"]
+        C1["replay_protection.is_processed"]
+    end
+
+    Check -->|SÍ| Duplicate["RECHAZADO (duplicate_tx)"]
+    Check -->|NO| Nonce
+
+    subgraph Nonce["3. Validar nonce incremental"]
+        N1["replay_protection.validate_nonce(sender, N)"]
+        N2["last_nonce >= N → RECHAZADO"]
+        N3["last_nonce == N-1 → ACEPTADO"]
+    end
+
+    Nonce -->|RECHAZADO| Replay["RECHAZADO (replay)"]
+    Nonce -->|ACEPTADO| Register
+
+    subgraph Register["4. Registrar en DB"]
+        R1["update_nonce(sender, N+1)"]
+        R2["mark_processed(tx_id, ts)"]
+    end
+
+    style Expired fill:#f44336,color:#fff
+    style Duplicate fill:#f44336,color:#fff
+    style Replay fill:#f44336,color:#fff
+    style Register fill:#4caf50,color:#fff
 ```
 
 ### Código Real (replay.rs)
@@ -161,26 +153,23 @@ Limitar el número de conexiones P2P por dirección IP a un máximo configurable
 
 ### Mecanismo
 
-```
-Nuevo peer intenta conectar (IP = 192.168.2.230)
-        │
-        ▼
-┌───────────────────────────────────┐
-│ ¿Está en whitelist?               │
-│ whitelist_peer:{peer_id}?         │
-│                                   │
-│ SÍ → ACEPTADO (skip limit)        │
-│ NO → continuar                    │
-└──────────────┬────────────────────┘
-               │
-               ▼
-┌───────────────────────────────────┐
-│ Contar conexiones para esta IP   │
-│ ip_conn:{192.168.2.230}:{peerX}  │
-│                                   │
-│ count < MAX (3)? ──YES→ ACEPTADO │
-│ count >= MAX (3)? ──YES→ RECHAZADO│
-└───────────────────────────────────┘
+```mermaid
+flowchart TD
+    Start["Nuevo peer intenta conectar<br/>IP = 192.168.2.230"] --> WhitelistCheck{"¿Está en whitelist?"}
+
+    WhitelistCheck -->|SÍ| Accepted["ACEPTADO (skip limit)"]
+    WhitelistCheck -->|NO| Count
+
+    subgraph Count["Contar conexiones para esta IP"]
+        C1["ip_conn:{IP}:{peerX}"]
+    end
+
+    Count --> Limit{"count < MAX (3)?"}
+    Limit -->|YES| Accepted
+    Limit -->|NO| Blocked["RECHAZADO"]
+
+    style Accepted fill:#4caf50,color:#fff
+    style Blocked fill:#f44336,color:#fff
 ```
 
 ### Código Real (sybil.rs)
@@ -262,31 +251,40 @@ pub struct EclipseProtection {
 
 ### Algoritmo de Detección
 
-```
-register_peer(peer_id, ip_address)
-        │
-        ▼
-Calcular riesgo:
-┌─────────────────────────────────────────────────────────────┐
-│ peers = total connected peers                               │
-│ prefixes = unique /24 prefixes                              │
-│                                                             │
-│ risk_score = 0                                              │
-│                                                             │
-│ if peers < 5: risk_score += 20                              │
-│ if prefixes == 1: risk_score += 40                          │
-│ if peers < 3: risk_score += 30                              │
-│                                                             │
-│ if risk_score > 70:                                         │
-│   → disconnect suspicious peers                             │
-│   → request new peers via Kademlia                          │
-│   → log security alert                                      │
-│                                                             │
-│ Thresholds:                                                 │
-│ 0-30  → LOW risk                                           │
-│ 30-70 → MEDIUM risk                                        │
-│ 70-100 → HIGH risk (trigger remediation)                   │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    Start["register_peer(peer_id, ip_address)"] --> Calc["Calcular riesgo"]
+
+    subgraph CalcRisk["risk_score Calculation"]
+        direction TB
+        CR1["peers = total connected peers"]
+        CR2["prefixes = unique /24 prefixes"]
+        CR3["risk_score = 0"]
+        CR4["if peers < 5: risk_score += 20"]
+        CR5["if prefixes == 1: risk_score += 40"]
+        CR6["if peers < 3: risk_score += 30"]
+    end
+
+    CalcRisk --> Threshold{"risk_score > 70?"}
+    Threshold -->|SÍ| Remediate
+    Threshold -->|NO| Levels
+
+    subgraph Remediate["HIGH Risk Remediation"]
+        RM1["disconnect suspicious peers"]
+        RM2["request new peers via Kademlia"]
+        RM3["log security alert"]
+    end
+
+    subgraph Levels["Risk Thresholds"]
+        L1["0-30: LOW risk"]
+        L2["30-70: MEDIUM risk"]
+        L3["70-100: HIGH risk"]
+    end
+
+    style Remediate fill:#f44336,color:#fff
+    style L1 fill:#4caf50,color:#fff
+    style L2 fill:#ffc107,color:#000
+    style L3 fill:#f44336,color:#fff
 ```
 
 ### Métricas Eclipse
@@ -353,44 +351,27 @@ pub struct PeerInfo {
 
 ## Integración entre Módulos de Seguridad
 
-```
-Paquete de red entra (XDP)
-       │
-       ▼
-┌─────────────┐
-│ XDP Filter  │ ← NODES_BLACKLIST / NODES_WHITELIST
-│ (ebpf)      │   → DROP si no autorizado
-└──────┬──────┘
-       │ PASS
-       ▼
-┌──────────────────┐
-│ P2P Connection   │ ← Sybil Protection
-│ Handshake        │   → MAX 3 connections per IP
-└──────┬───────────┘
-       │ Connected
-       ▼
-┌──────────────────┐
-│ Eclipse Check    │ ← Eclipse Detection
-│ (every 30s)      │   → Risk scoring + remediation
-└──────┬───────────┘
-       │
-       ▼
-┌──────────────────┐
-│ Peer Store       │ ← Persistent address book
-│ Update           │   → Save/Load peer metadata
-└──────┬───────────┘
-       │
-       ▼
-┌──────────────────┐
-│ Message Received │ ← Replay Protection
-│ (Gossipsub)      │   → Nonce validation
-└──────┬───────────┘
-       │ Valid
-       ▼
-┌──────────────────┐
-│ Consensus Logic  │ ← Slashing
-│ Execute          │   → Double-vote detection
-└──────────────────┘
+```mermaid
+flowchart LR
+    subgraph L1["CAPA 2: KERNEL (eBPF/XDP)"]
+        XDP["XDP Filter<br/>NODES_BLACKLIST / NODES_WHITELIST<br/>DROP si no autorizado"]
+    end
+
+    subgraph L3["CAPA 3: HOST (Security Modules)"]
+        P2P["P2P Connection Handshake<br/>Sybil Protection<br/>MAX 3 connections per IP"]
+        Eclipse["Eclipse Check (every 30s)<br/>Eclipse Detection<br/>Risk scoring + remediation"]
+        PeerStore["Peer Store Update<br/>Persistent address book<br/>Save/Load peer metadata"]
+        Replay["Message Received (Gossipsub)<br/>Replay Protection<br/>Nonce validation"]
+    end
+
+    subgraph L5["CAPA 5: APPLICATION (Consensus)"]
+        Consensus["Consensus Logic Execute<br/>Slashing<br/>Double-vote detection"]
+    end
+
+    XDP -->|PASS| P2P -->|Connected| Eclipse --> PeerStore --> Replay -->|Valid| Consensus
+
+    style XDP fill:#2196f3,color:#fff
+    style Consensus fill:#f44336,color:#fff
 ```
 
 ---

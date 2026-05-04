@@ -6,138 +6,87 @@ Vista completa de todos los módulos del sistema eBPF Blockchain, su ubicación,
 
 ## Estructura del Workspace
 
-```
-ebpf-blockchain/
-│
-├── ebpf-node/                          # NODO PRINCIPAL (Cargo workspace · 3 crates)
-│   ├── Cargo.toml                      # Workspace root
-│   ├── rustfmt.toml
-│   ├── .cargo/config.toml              # sudo runner para eBPF
-│   └── README.md
-│   │
-│   ├── ebpf-node/                      # CRATE PRINCIPAL (user-space · bin)
-│   │   ├── Cargo.toml
-│   │   ├── build.rs                    # eBPF binary build script
-│   │   └── src/
-│   │       ├── main.rs                 # Entry point (455 líneas)
-│   │       ├── config/                 # Configuración CLI + tipos de datos
-│   │       │   ├── mod.rs              # pub mod cli; pub mod node;
-│   │       │   ├── cli.rs              # CLI parsing (clap)
-│   │       │   └── node.rs             # NodeState, Block, Transaction, Vote, SignedVote, etc. (648 líneas)
-│   │       ├── ebpf/                   # Gestión de programas eBPF
-│   │       │   ├── mod.rs
-│   │       │   ├── loader.rs           # load_binary(), load()
-│   │       │   ├── programs.rs         # list/attach/detach/reload
-│   │       │   ├── maps.rs             # Map management
-│   │       │   ├── metrics.rs          # eBPF metrics
-│   │       │   └── hot_reload.rs       # EbpfHotReloadManager
-│   │       ├── api/                    # API REST + WebSocket (11 módulos)
-│   │       │   ├── mod.rs / router.rs  # Router assembly
-│   │       │   ├── health.rs           # GET /health
-│   │       │   ├── node.rs             # GET /api/v1/node/info
-│   │       │   ├── network.rs          # GET/PUT /api/v1/network/*
-│   │       │   ├── transactions.rs     # POST/GET /api/v1/transactions
-│   │       │   ├── blocks.rs           # GET /api/v1/blocks/*
-│   │       │   ├── security.rs         # GET/PUT /api/v1/security/*
-│   │       │   ├── metrics.rs          # GET /metrics (Prometheus)
-│   │       │   ├── ws.rs               # WS /ws
-│   │       │   ├── rpc.rs              # POST /rpc (JSON-RPC)
-│   │       │   ├── ebpf.rs             # GET/PUT /api/v1/ebpf/*
-│   │       │   └── responses.rs        # Response types
-│   │       ├── p2p/                    # Networking P2P (libp2p)
-│   │       │   ├── mod.rs
-│   │       │   ├── swarm.rs            # Transport: QUIC+TCP+TLS+Noise
-│   │       │   ├── behaviour.rs        # Gossipsub+Kademlia+mDNS
-│   │       │   ├── event_loop.rs       # Main event loop (856 líneas)
-│   │       │   └── sync.rs             # Request-Response sync protocol
-│   │       ├── security/               # Módulos de seguridad (4 módulos)
-│   │       │   ├── mod.rs
-│   │       │   ├── replay.rs           # Anti-replay: nonce incremental
-│   │       │   ├── sybil.rs            # Anti-Sybil: máx 3 conexiones/IP
-│   │       │   ├── eclipse.rs          # Anti-eclipse: risk scoring
-│   │       │   └── peer_store.rs       # Peer address book
-│   │       ├── db/                     # Storage RocksDB
-│   │       │   ├── mod.rs
-│   │       │   ├── rocksdb.rs          # Init + wrapper
-│   │       │   └── backup.rs           # Scheduled backups
-│   │       ├── metrics/                # Prometheus metrics
-│   │       │   ├── mod.rs
-│   │       │   ├── prometheus.rs       # 50+ métricas (500 líneas)
-│   │       │   └── system.rs           # System metrics
-│   │       └── tests/                  # Tests integrados (482 líneas)
-│   │           └── mod.rs              # replay, sybil, eclipse, block hash, signatures, quorum
-│   │
-│   ├── ebpf-node-ebpf/                 # eBPF kernel-space (no_std)
-│   │   ├── Cargo.toml
-│   │   ├── rust-toolchain.toml         # Nightly toolchain
-│   │   ├── config.toml
-│   │   └── src/
-│   │       ├── main.rs                 # Entry eBPF
-│   │       ├── lib.rs
-│   │       └── programs/
-│   │           ├── mod.rs
-│   │           ├── xdp.rs              # XDP filtering (LPM Trie)
-│   │           ├── kprobes.rs          # KProbe latency tracking
-│   │           ├── ringbuf.rs          # Ring buffer events
-│   │           └── maps.rs             # Kernel maps definitions
-│   │
-│   └── ebpf-node-common/               # Tipos compartidos
-│       └── src/lib.rs                  # #![no_std]
-│
-├── monitoring/                          # STACK DE OBSERVABILIDAD (Docker Compose)
-│   ├── docker-compose.yml              # 8 servicios
-│   ├── prometheus/                     # Prometheus + Alertmanager
-│   ├── grafana/                        # Dashboards + provisioning
-│   ├── loki/                           # Log aggregation
-│   ├── promtail/                       # Log collector + SSH forwarder
-│   └── tempo/                          # Distributed tracing
-│
-├── ansible/                             # INFRAESTRUCTURA / DESPLIEGUE
-│   ├── ansible.cfg
-│   ├── inventory/                      # hosts.yml + group_vars/all.yml
-│   ├── playbooks/                      # 16 playbooks
-│   └── roles/                          # 6 roles
-│
-├── tools/                               # HERRAMIENTAS
-│   ├── ebpf-simulation/               # Simulador de tráfico + ataques (701 líneas)
-│   └── block-generator/               # Generador de transacciones con Prometheus metrics
-│
-├── scripts/                             # SCRIPTS DE OPERACIÓN
-│   ├── deploy.sh                       # Despliegue completo
-│   ├── backup.sh / restore.sh
-│   ├── live-logs.sh / verify-log-pipeline.sh
-│   └── configure-lxd-ports.sh
-│
-├── services/                            # SERVICIOS SYSTEMD
-│   ├── ebpf-blockchain-node{1,2,3}.service
-│   ├── start-local-nodes.sh
-│   └── stop-local-nodes.sh
-│
-├── docs/                                # DOCUMENTACIÓN
-│   ├── ARCHITECTURE.md
-│   ├── API.md
-│   ├── DEPLOYMENT.md
-│   ├── OPERATIONS.md
-│   ├── CONTRIBUTING.md
-│   ├── openapi.yml
-│   ├── adr/                            # 6 Architecture Decision Records
-│   ├── wiki/                           # 17 páginas wiki
-│   ├── ANALISIS_PROFUNDO_SISTEMA.md
-│   └── [varios documentos de análisis]
-│
-├── plans/                               # PLANIFICACIÓN
-│   ├── MEJORAS_SISTEMA_TODO.md
-│   └── SECURITY-OBSERVABILITY-STRATEGIC-PLAN.md
-│
-├── archive/                             # CONTENIDO ARCHIVADO
-│   └── [plans, specs, legacy docs]
-│
-└── .github/                             # CI/CD
-    ├── workflows/
-    │   ├── ci.yml                      # Lint, format, build, test, security-audit, docs
-    │   └── ci-cd.yml                   # Full pipeline: lint→test→build→deploy-staging→deploy-prod
-    └── scripts/
-        └── test-pipeline.sh
+```mermaid
+graph TD
+    Root["ebpf-blockchain/"]
+
+    subgraph EbpfNode["ebpf-node/ (Cargo workspace · 3 crates)"]
+        direction TB
+        CargoToml["Cargo.toml (workspace root)"]
+        Rustfmt["rustfmt.toml"]
+        CargoConfig[".cargo/config.toml (sudo runner eBPF)"]
+
+        subgraph EbpfNodeMain["ebpf-node/ (crate principal · user-space · bin)"]
+            direction TB
+            MainRS["main.rs (455 líneas)<br/>Entry point"]
+            Config["config/ (CLI + tipos de datos)"]
+            EbpfMod["ebpf/ (gestión programas eBPF)<br/>loader.rs, programs.rs, hot_reload.rs"]
+            API["api/ (13 endpoints REST + WS)<br/>health, node, network, tx, blocks, security, metrics, ws, rpc, ebpf"]
+            P2P["p2p/ (libp2p P2P)<br/>swarm, behaviour, event_loop.rs (856 líneas), sync"]
+            Security["security/ (módulos seguridad)<br/>replay, sybil, eclipse, peer_store"]
+            Db["db/ (Storage RocksDB)<br/>rocksdb.rs, backup.rs"]
+            Metrics["metrics/ (Prometheus)<br/>prometheus.rs (500 líneas), system.rs"]
+            Tests["tests/ (482 líneas)<br/>replay, sybil, eclipse, quorum"]
+        end
+
+        subgraph EbpfEpb["ebpf-node-ebpf/ (kernel-space · no_std)"]
+            direction TB
+            EBPFMain["main.rs, lib.rs"]
+            Programs["programs/<br/>xdp.rs, kprobes.rs, ringbuf.rs, maps.rs"]
+        end
+
+        subgraph Common["ebpf-node-common/ (tipos compartidos)"]
+            Lib["src/lib.rs (no_std)"]
+        end
+    end
+
+    subgraph Monitoring["monitoring/ (Stack Observabilidad · Docker Compose)"]
+        direction TB
+        DockerCompose["docker-compose.yml (8 servicios)"]
+        Prometheus["prometheus/"]
+        Grafana["grafana/"]
+        Loki["loki/"]
+        Promtail["promtail/"]
+        Tempo["tempo/"]
+    end
+
+    subgraph Ansible["ansible/ (Infraestructura · Despliegue)"]
+        direction TB
+        AnsibleCfg["ansible.cfg"]
+        Inventory["inventory/ (hosts.yml, group_vars)"]
+        Playbooks["playbooks/ (16 playbooks)"]
+        Roles["roles/ (6 roles)"]
+    end
+
+    subgraph Tools["tools/ (Herramientas)"]
+        direction TB
+        SimTool["ebpf-simulation/<br/>Simulador tráfico + ataques"]
+        BlockGen["block-generator/<br/>Generador transacciones"]
+    end
+
+    subgraph Scripts["scripts/ (Operación)"]
+        direction TB
+        DeployScript["deploy.sh"]
+        BackupScript["backup.sh / restore.sh"]
+        LiveLogs["live-logs.sh"]
+        LXDPorts["configure-lxd-ports.sh"]
+    end
+
+    subgraph Docs["docs/ (Documentación)"]
+        direction TB
+        Arch["ARCHITECTURE.md, API.md, DEPLOYMENT.md"]
+        ADR["adr/ (6 Architecture Decision Records)"]
+        Wiki["wiki/ (17 páginas wiki)"]
+        OpenAPI["openapi.yml"]
+    end
+
+    Root --> EbpfNode
+    Root --> Monitoring
+    Root --> Ansible
+    Root --> Tools
+    Root --> Scripts
+    Root --> Docs
+    Root[".github/ (CI/CD)<br/>ci.yml, ci-cd.yml"]
 ```
 
 ---

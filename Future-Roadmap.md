@@ -290,8 +290,8 @@ Objetivos futuros, features en planificación y áreas de mejora para el proyect
 
 ## Referencias
 
-- [MEJORAS_SISTEMA_TODO.md](../plans/MEJORAS_SISTEMA_TODO.md)
-- [SECURITY-OBSERVABILITY-STRATEGIC-PLAN.md](../plans/SECURITY-OBSERVABILITY-STRATEGIC-PLAN.md)
-- [complete-refactoring-plan.md](../docs/complete-refactoring-plan.md)
-- [core-migration.md](../docs/core-migration.md)
+- [MEJORAS_SISTEMA_TODO.md](../../plans/MEJORAS_SISTEMA_TODO.md)
+- [SECURITY-OBSERVABILITY-STRATEGIC-PLAN.md](../../plans/SECURITY-OBSERVABILITY-STRATEGIC-PLAN.md)
+- [complete-refactoring-plan.md](../complete-refactoring-plan.md)
+- [core-migration.md](../core-migration.md)
 - [ARCHITECTURE.md](../ARCHITECTURE.md)

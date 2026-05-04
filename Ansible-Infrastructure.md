@@ -6,6 +6,69 @@ Playbooks, roles y automatización de despliegue para el clúster de 7 nodos LXC
 
 ## Arquitectura Ansible
 
+```mermaid
+graph TB
+    subgraph Control["Control Node (localhost)"]
+        direction TB
+
+        subgraph Config["ansible.cfg"]
+            C1["inventory → inventory/hosts.yml"]
+            C2["roles_path → roles/"]
+            C3["fork = 10"]
+        end
+
+        subgraph Inventory["inventory/hosts.yml"]
+            direction LR
+            I1["lxc_nodes<br/>ebpf-node-1,2,3"]
+            I2["victim_nodes<br/>ebpf-victim-1,2"]
+            I3["attacker_nodes<br/>ebpf-attacker-1,2"]
+            I4["monitoring<br/>localhost"]
+            I5["dev_env<br/>localhost"]
+        end
+
+        subgraph GroupVars["inventory/group_vars/all.yml"]
+            G1["Subred: 192.168.2.0/24"]
+            G2["LXC: ubuntu:22.04"]
+            G3["Puertos: RPC=8080, Metrics=9090"]
+            G4["System packages"]
+        end
+    end
+
+    subgraph Roles["Roles (reutilizables)"]
+        direction LR
+
+        subgraph Deps["dependencies"]
+            D1["System packages"]
+            D2["Rust compiler"]
+            D3["eBPF dev libs"]
+            D4["Docker + compose"]
+        end
+
+        subgraph LXC["lxc_node"]
+            L1["Install Rust Binary"]
+            L2["Deploy systemd service"]
+            L3["Service start"]
+        end
+
+        subgraph Mon["monitoring"]
+            M1["Docker compose services"]
+            M2["Dashboard JSON load"]
+            M3["Alert rules"]
+            M4["Promtail"]
+        end
+
+        subgraph Dev["dev_environment"]
+            DV1["Dev tools"]
+            DV2["Git config"]
+            DV3["Shell setup"]
+        end
+    end
+
+    Control --> Roles
+    Config --> Inventory --> GroupVars
+
+    style Control fill:#333,color:#fff
+    style Roles fill:#4caf50,color:#fff
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    ANSIBLE AUTOMATION                            │
@@ -230,87 +293,106 @@ all:
 
 **Archivo**: `ansible/roles/dependencies/tasks/main.yml`
 
-```
-Instalación de dependencias del sistema en todos los nodos:
+```mermaid
+graph TB
+    subgraph Deps["dependencies Role"]
+        direction TB
 
-┌──────────────────────────────────────────────────────────┐
-│  System Packages                                         │
-│  ├── build-essential                                     │
-│  ├── clang + llvm                                        │
-│  ├── libelf-dev + libbpf-dev                             │
-│  ├── pkg-config + libssl-dev                             │
-│  ├── jq + curl + git                                     │
-│  └── docker.io + docker-compose                         │
-│                                                          │
-│  Rust Toolchain                                          │
-│  ├── rustup + stable toolchain                           │
-│  ├── bpf-linker (compilación eBPF)                      │
-│  └── cargo-watch (hot reload development)               │
-│                                                          │
-│  LXC Utilities                                           │
-│  ├── lxc-cli                                             │
-│  └── lxd                                                 │
-└──────────────────────────────────────────────────────────┘
+        subgraph SysPkgs["System Packages"]
+            S1["build-essential"]
+            S2["clang + llvm"]
+            S3["libelf-dev + libbpf-dev"]
+            S4["pkg-config + libssl-dev"]
+            S5["jq + curl + git"]
+            S6["docker.io + docker-compose"]
+        end
+
+        subgraph RustToolchain["Rust Toolchain"]
+            R1["rustup + stable toolchain"]
+            R2["bpf-linker (compilación eBPF)"]
+            R3["cargo-watch (hot reload development)"]
+        end
+
+        subgraph LXCUtils["LXC Utilities"]
+            LX1["lxc-cli"]
+            LX2["lxd"]
+        end
+    end
+
+    SysPkgs --> RustToolchain --> LXCUtils
+    style Deps fill:#2196f3,color:#fff
 ```
 
 ### 2. lxc_node
 
 **Archivo**: `ansible/roles/lxc_node/tasks/main.yml`
 
-```
-Despliegue del nodo eBPF en LXC:
+```mermaid
+flowchart TB
+    subgraph Build["Build & Install"]
+        B1["Clone repository → /opt/ebpf-blockchain"]
+        B2["cargo build --release (host target)"]
+        B3["cargo build --target bpfel-unknown-unknown (ebpf)"]
+        B4["Install binary → /usr/local/bin/ebpf-blockchain"]
+    end
 
-┌──────────────────────────────────────────────────────────┐
-│  Build & Install                                          │
-│  ├── Clone repository → /opt/ebpf-blockchain             │
-│  ├── cargo build --release (host target)                 │
-│  ├── cargo build --target bpfel-unknown-unknown (ebpf)  │
-│  └── Install binary → /usr/local/bin/ebpf-blockchain     │
-│                                                          │
-│  Service Configuration                                   │
-│  ├── Generate Ed25519 keypair                            │
-│  ├── Write config.toml                                   │
-│  └── Deploy systemd unit → /etc/systemd/system/          │
-│                                                          │
-│  Service Start                                           │
-│  ├── systemctl daemon-reload                             │
-│  ├── systemctl enable ebpf-blockchain-node               │
-│  └── systemctl start ebpf-blockchain-node                │
-└──────────────────────────────────────────────────────────┘
+    subgraph ServiceConfig["Service Configuration"]
+        SC1["Generate Ed25519 keypair"]
+        SC2["Write config.toml"]
+        SC3["Deploy systemd unit → /etc/systemd/system/"]
+    end
+
+    subgraph ServiceStart["Service Start"]
+        SS1["systemctl daemon-reload"]
+        SS2["systemctl enable ebpf-blockchain-node"]
+        SS3["systemctl start ebpf-blockchain-node"]
+    end
+
+    Build --> ServiceConfig --> ServiceStart
+    style Build fill:#2196f3,color:#fff
+    style ServiceStart fill:#4caf50,color:#fff
 ```
 
 ### 3. monitoring
 
 **Archivo**: `ansible/roles/monitoring/tasks/main.yml`
 
-```
-Despliegue del stack GLPM:
+```mermaid
+graph TB
+    subgraph Deploy["Docker Compose Deployment"]
+        direction TB
+        D1["Create network: ebpf-observability"]
+        D2["Deploy Prometheus + Alertmanager"]
+        D3["Deploy Grafana + provision dashboards"]
+        D4["Deploy Loki + retention policy"]
+        D5["Deploy Promtail + scrape config"]
+        D6["Deploy Tempo + OTLP receivers"]
+        D7["Deploy Node Exporter"]
+    end
 
-┌──────────────────────────────────────────────────────────┐
-│  Docker Compose Deployment                               │
-│  ├── Create network: ebpf-observability                  │
-│  ├── Deploy Prometheus + Alertmanager                    │
-│  ├── Deploy Grafana + provision dashboards               │
-│  ├── Deploy Loki + retention policy                      │
-│  ├── Deploy Promtail + scrape config                     │
-│  ├── Deploy Tempo + OTLP receivers                       │
-│  └── Deploy Node Exporter                                │
-│                                                          │
-│  Prometheus Configuration                                │
-│  ├── Scrape all eBPF nodes (15s interval)               │
-│  ├── Load alert rules from files                         │
-│  └── Configure retention (15d, 10GB)                     │
-│                                                          │
-│  Grafana Provisioning                                    │
-│  ├── Provision datasources: Prometheus, Loki, Tempo      │
-│  ├── Load 12 dashboard JSON files                        │
-│  └── Configure admin credentials                         │
-│                                                          │
-│  Loki Configuration                                      │
-│  ├── Schema v13 + TSDB store                             │
-│  ├── 7-day retention                                     │
-│  └── Embedded cache 250MB                                │
-└──────────────────────────────────────────────────────────┘
+    subgraph PrometheusConf["Prometheus Configuration"]
+        P1["Scrape all eBPF nodes (15s interval)"]
+        P2["Load alert rules from files"]
+        P3["Configure retention (15d, 10GB)"]
+    end
+
+    subgraph GrafanaProv["Grafana Provisioning"]
+        G1["Provision datasources: Prometheus, Loki, Tempo"]
+        G2["Load 12 dashboard JSON files"]
+        G3["Configure admin credentials"]
+    end
+
+    subgraph LokiConf["Loki Configuration"]
+        L1["Schema v13 + TSDB store"]
+        L2["7-day retention"]
+        L3["Embedded cache 250MB"]
+    end
+
+    Deploy --> PrometheusConf
+    Deploy --> GrafanaProv
+    Deploy --> LokiConf
+    style Deploy fill:#2196f3,color:#fff
+    style GrafanaProv fill:#4caf50,color:#fff
 ```
 
 ### 4. dev_environment

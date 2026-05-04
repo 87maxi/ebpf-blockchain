@@ -6,36 +6,53 @@ Topología completa del laboratorio de 7 nodos, configuración de red LXD y asig
 
 ## Diagrama de Topología del Laboratorio
 
-```
-                              ┌─────────────────────────────────────┐
-                              │         HOST PRINCIPAL              │
-                              │   Bridge: lxdbr1 (192.168.2.1/24)  │
-                              └────────────┬───────────────────────┘
-                                           │
-          ┌────────────────────────────────┼────────────────────────────────┐
-          │                                │                                │
-   ┌──────▼──────┐                  ┌──────▼──────┐                  ┌──────▼──────┐
-   │ VALIDATORS  │                  │   TARGETS   │                  │ ATTACKERS  │
-   │             │                  │             │                  │             │
-   │ node-1  .210│◄─────────────────┤ victim-1 .220│                 │ attacker-1 .230│
-   │ node-2  .211│◄─── P2P Mesh ───┤ victim-2 .221│◄─── Attack ────┤ attacker-2 .231│
-   │ node-3  .212│                  │             │                  │             │
-   └──────┬──────┘                  └──────┬──────┘                  └─────────────┘
-          │                                │
-          │                                │
-   ┌──────▼────────────────────────────────▼──────┐
-   │           MONITORING STACK                   │
-   │  ┌──────────┐ ┌──────────┐ ┌──────────────┐  │
-   │  │ Prometheus│ │ Grafana  │ │  Loki +      │  │
-   │  │  :9090    │ │  :3000   │ │  Promtail    │  │
-   │  │ AlertMgr  │ │          │ │  :9080       │  │
-   │  │  :9093    │ │          │ │ + SSH Scraper│  │
-   │  └──────────┘ └──────────┘ └──────────────┘  │
-   │  ┌──────────┐ ┌──────────────┐ ┌──────────┐  │
-   │  │ Tempo    │ │ Node Exporter│ │ Block    │  │
-   │  │  :3200   │ │  :9100       │ │ Generator│  │
-   │  └──────────┘ └──────────────┘ └──────────┘  │
-   └──────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Host["HOST PRINCIPAL<br/>Bridge: lxdbr1 (192.168.2.1/24)"]
+        direction TB
+        subgraph Validators["VALIDATORS"]
+            V1["node-1 .210"]
+            V2["node-2 .211"]
+            V3["node-3 .212"]
+        end
+
+        subgraph Targets["TARGETS"]
+            T1["victim-1 .220"]
+            T2["victim-2 .221"]
+        end
+
+        subgraph Attackers["ATTACKERS"]
+            A1["attacker-1 .230"]
+            A2["attacker-2 .231"]
+        end
+
+        subgraph Monitoring["MONITORING STACK"]
+            M1["Prometheus :9090"]
+            M2["AlertMgr :9093"]
+            M3["Grafana :3000"]
+            M4["Loki + Promtail :9080"]
+            M5["Tempo :3200"]
+            M6["Node Exporter :9100"]
+            M7["Block Generator"]
+        end
+    end
+
+    V1 <-->|P2P Mesh| V2 <--> V3
+    A1 -->|Attack| T1
+    A2 -->|Attack| T2
+    V1 -.->|Scrape| Monitoring
+    V2 -.->|Scrape| Monitoring
+    V3 -.->|Scrape| Monitoring
+    T1 -.->|Scrape| Monitoring
+    T2 -.->|Scrape| Monitoring
+    A1 -.->|Scrape| Monitoring
+    A2 -.->|Scrape| Monitoring
+
+    style Host fill:#333,color:#fff
+    style Validators fill:#2196f3,color:#fff
+    style Targets fill:#ff9800,color:#000
+    style Attackers fill:#f44336,color:#fff
+    style Monitoring fill:#4caf50,color:#fff
 ```
 
 ---
@@ -63,6 +80,36 @@ Topología completa del laboratorio de 7 nodos, configuración de red LXD y asig
 | **Victim** | 2 | Objetivos de ataque, configuración de seguridad reducida | Sin Sybil protection, blacklist desactivada |
 | **Attacker** | 2 | Simulan ataques reales contra la red | Herramientas de ataque instaladas |
 | **Monitoring** | 1 | Stack GLPM completo (Prometheus, Grafana, Loki, Tempo) | Desplegado con Docker Compose |
+
+### Representación Visual
+
+```mermaid
+graph LR
+    subgraph Validator["Validator (3 nodos)<br/>Consenso PoS · Bloques · Ed25519"]
+        direction TB
+        V1["Seguridad completa<br/>Todos los módulos"]
+    end
+
+    subgraph Victim["Victim (2 nodos)<br/>Objetivos de ataque"]
+        direction TB
+        V2["Sin Sybil protection<br/>Blacklist desactivada"]
+    end
+
+    subgraph Attacker["Attacker (2 nodos)<br/>Simula ataques reales"]
+        direction TB
+        A1["Herramientas de ataque"]
+    end
+
+    subgraph Monitoring["Monitoring (1 nodo)<br/>Stack GLPM completo"]
+        direction TB
+        M1["Prometheus · Grafana · Loki · Tempo"]
+    end
+
+    style Validator fill:#2196f3,color:#fff
+    style Victim fill:#ff9800,color:#000
+    style Attacker fill:#f44336,color:#fff
+    style Monitoring fill:#4caf50,color:#fff
+```
 
 ---
 
@@ -105,37 +152,75 @@ Topología completa del laboratorio de 7 nodos, configuración de red LXD y asig
 
 ### Tráfico P2P (Validators ↔ Validators)
 
-```
-Validator 1 (192.168.2.210)
-    │ TCP:50000 ───────────────────┐
-    │ QUIC:50001 ──────────────────┼── P2P Mesh (Gossipsub + Kademlia)
-    │ TCP:50000 ◄─────────────────┤
-    │ QUIC:50001 ◄────────────────┘
-Validator 2 (192.168.2.211)
-    │ TCP:50000 ───────────────────┐
-    │ QUIC:50001 ──────────────────┼── P2P Mesh (Gossipsub + Kademlia)
-    │ TCP:50000 ◄─────────────────┤
-    │ QUIC:50001 ◄────────────────┘
-Validator 3 (192.168.2.212)
+```mermaid
+flowchart LR
+    V1["Validator 1<br/>192.168.2.210"]
+    V2["Validator 2<br/>192.168.2.211"]
+    V3["Validator 3<br/>192.168.2.212"]
+
+    V1 <==|"TCP:50000 (bidirectional)"==> V2
+    V1 <==|"QUIC:50001 (bidirectional)"==> V2
+    V2 <==|"TCP:50000 (bidirectional)"==> V3
+    V2 <==|"QUIC:50001 (bidirectional)"==> V3
+    V1 <==|"P2P Mesh (Gossipsub + Kademlia)"==> V3
+
+    style V1 fill:#2196f3,color:#fff
+    style V2 fill:#2196f3,color:#fff
+    style V3 fill:#2196f3,color:#fff
 ```
 
 ### Tráfico de Monitoreo (Todos → Monitoring)
 
-```
-Todos los nodos (P2P, RPC) ──► Prometheus :9090 (scrape cada 15s)
-Todos los nodos (logs) ──────► Promtail :9080 ──► Loki :3100
-Todos los nodos (sysmetrics) ──► Node Exporter :9100 ──► Prometheus :9090
-Prometheus :9090 ──► Alertmanager :9093 (alertas)
-Grafana :3000 ──► Prometheus :9090 + Loki :3100 + Tempo :3200 (query)
+```mermaid
+flowchart LR
+    subgraph Nodes["Todos los nodos"]
+        N1["P2P + RPC metrics"]
+        N2["logs"]
+        N3["sysmetrics"]
+    end
+
+    subgraph MonitoringStack["Stack de Monitoreo"]
+        direction TB
+        Prometheus["Prometheus :9090<br/>scrape cada 15s"]
+        Promtail["Promtail :9080"]
+        NodeExp["Node Exporter :9100"]
+        AlertMgr["Alertmanager :9093"]
+        Grafana["Grafana :3000"]
+        Loki["Loki :3100"]
+        Tempo["Tempo :3200"]
+    end
+
+    N1 -->|"scrape 15s"| Prometheus
+    N2 --> Promtail --> Loki
+    N3 --> NodeExp --> Prometheus
+    Prometheus -->|"alertas"| AlertMgr
+    Grafana -->|"query"| Prometheus
+    Grafana -->|"query"| Loki
+    Grafana -->|"query"| Tempo
 ```
 
 ### Tráfico de Ataque (Attackers → Victims/Validators)
 
-```
-attacker-1 (.230) ──► victim-1 (.220)  :8080  — Sybil, DDoS, Replay
-attacker-1 (.230) ──► validator-1 (.210) :50000 — Flood de mensajes P2P
-attacker-2 (.231) ──► validator-2 (.211) :50000 — Eclipse attack
-attacker-2 (.231) ──► victim-2 (.221)  :8080  — Double-vote, Blacklist bypass
+```mermaid
+flowchart LR
+    A1["attacker-1 .230"]
+    A2["attacker-2 .231"]
+    T1["victim-1 .220 :8080"]
+    T2["victim-2 .221 :8080"]
+    V1["validator-1 .210 :50000"]
+    V2["validator-2 .211 :50000"]
+
+    A1 -->|"Sybil, DDoS, Replay"| T1
+    A1 -->|"Flood mensajes P2P"| V1
+    A2 -->|"Eclipse attack"| V2
+    A2 -->|"Double-vote, Blacklist bypass"| T2
+
+    style A1 fill:#f44336,color:#fff
+    style A2 fill:#f44336,color:#fff
+    style T1 fill:#ff9800,color:#000
+    style T2 fill:#ff9800,color:#000
+    style V1 fill:#2196f3,color:#fff
+    style V2 fill:#2196f3,color:#fff
 ```
 
 ---

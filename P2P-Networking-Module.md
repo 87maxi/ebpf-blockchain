@@ -6,70 +6,56 @@ Networking P2P basado en libp2p 0.54: Gossipsub 1.1 para broadcast, Kademlia DHT
 
 ## Arquitectura P2P
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                       LIBP2P SWARM                                    │
-│                                                                       │
-│  ┌──────────────────────┐    ┌──────────────────────┐                │
-│  │  Transport Layer     │    │  Security Layer      │                │
-│  │  ─────────────────── │    │  ─────────────────── │                │
-│  │  ┌────────────────┐  │    │  ┌────────────────┐  │                │
-│  │  │ TCP (50000)    │  │    │  │ Noise (PSK)    │  │                │
-│  │  │ Idle: 120s     │  │    │  └────────────────┘  │                │
-│  │  └────────────────┘  │    │  ┌────────────────┐  │                │
-│  │  ┌────────────────┐  │    │  │ TLS 1.3        │  │                │
-│  │  │ QUIC (50001)   │  │    │  │ (inherente)    │  │                │
-│  │  │ 0-RTT resumption│   │    │  └────────────────┘  │                │
-│  │  └────────────────┘  │    │                        │                │
-│  │  ┌────────────────┐  │    │                        │                │
-│  │  │ mDNS (5353/UDP)│  │    │                        │                │
-│  │  │ TTL: 1s HB     │  │    │                        │                │
-│  │  └────────────────┘  │    │                        │                │
-│  └──────────────────────┘    └────────────────────────┘                │
-│                                                                       │
-│  ┌──────────────────────┐    ┌──────────────────────┐                │
-│  │  Multiplex Layer     │    │  Identify Protocol   │                │
-│  │  ─────────────────── │    │  ─────────────────── │                │
-│  │  ┌────────────────┐  │    │  · Node pubkey       │                │
-│  │  │ yamux          │  │    │  · Protocols list    │                │
-│  │  └────────────────┘  │    │  · Agent version     │                │
-│  │                      │    │  · Listen addrs      │                │
-│  └──────────────────────┘    └──────────────────────┘                │
-│                                                                       │
-│  ┌──────────────────────────────────────────────────────────────┐    │
-│  │                    Protocol Layer                            │    │
-│  │                                                              │    │
-│  │  ┌──────────────────┐  ┌──────────────────┐  ┌────────────┐  │    │
-│  │  │ Gossipsub 1.1    │  │ Kademlia DHT     │  │ Sync Proto │  │    │
-│  │  │ ──────────────── │  │ ──────────────── │  │ ────────── │  │    │
-│  │  │ Topic:           │  │ Protocol:        │  │ Protocol:  │  │    │
-│  │  │ /ebpf-blockchain/│  │ /ebpf-           │  │ /ebpf-     │  │    │
-│  │  │ consensus/1.0.0  │  │ blockchain/kad/  │  │ blockchain/│  │    │
-│  │  │                  │  │ 1.0.0            │  │ sync/1.0.0 │  │    │
-│  │  │ D:6 D_lo:4 D_hi:8│  │ kad::Config      │  │ SyncReq/   │  │    │
-│  │  │ HB: 1s           │  │ Replication: 300s│  │ SyncResp   │  │    │
-│  │  └──────────────────┘  └──────────────────┘  └────────────┘  │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-│                                                                       │
-│  ┌──────────────────────────────────────────────────────────────┐    │
-│  │                    Event Loop (Tokio)                        │    │
-│  │                                                              │    │
-│  │  async fn run(swarm, node_state, rx_rpc, ebpf) {            │    │
-│  │    loop {                                                    │    │
-│  │      tokio::select! {                                        │    │
-│  │        Gossipsub msg → handle_vote/tx_proposal              │    │
-│  │        Kademlia event → bootstrap / discovery               │    │
-│  │        Sync response → handle_sync_response                 │    │
-│  │        Peer connected → register_peer + sybil check         │    │
-│  │        Peer disconnected → unregister_peer                  │    │
-│  │        rpc channel → handle_tx_proposal                     │    │
-│  │        consensus timeout → cleanup stale votes              │    │
-│  │        idle timeout → disconnect peers                      │    │
-│  │      }                                                       │    │
-│  │    }                                                         │    │
-│  │  }                                                           │    │
-│  └──────────────────────────────────────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Swarm["LIBP2P SWARM"]
+        direction TB
+
+        subgraph Transport["Transport Layer"]
+            T1["TCP (50000)<br/>Idle: 120s"]
+            T2["QUIC (50001)<br/>0-RTT resumption"]
+            T3["mDNS (5353/UDP)<br/>TTL: 1s HB"]
+        end
+
+        subgraph Security["Security Layer"]
+            S1["Noise (PSK)"]
+            S2["TLS 1.3<br/>(inherente)"]
+        end
+
+        subgraph Multiplex["Multiplex Layer"]
+            M1["yamux"]
+        end
+
+        subgraph Identify["Identify Protocol"]
+            I1["Node pubkey"]
+            I2["Protocols list"]
+            I3["Agent version"]
+            I4["Listen addrs"]
+        end
+
+        subgraph Protocols["Protocol Layer"]
+            P1["Gossipsub 1.1<br/>Topic: /ebpf-blockchain/consensus/1.0.0<br/>D:6 D_lo:4 D_hi:8<br/>HB: 1s"]
+            P2["Kademlia DHT<br/>Protocol: /ebpf-blockchain/kad/1.0.0<br/>kad::Config<br/>Replication: 300s"]
+            P3["Sync Protocol<br/>Protocol: /ebpf-blockchain/sync/1.0.0<br/>SyncReq / SyncResp"]
+        end
+
+        subgraph EventLoop["Event Loop (Tokio)"]
+            EL1["Gossipsub msg → handle_vote/tx_proposal"]
+            EL2["Kademlia event → bootstrap / discovery"]
+            EL3["Sync response → handle_sync_response"]
+            EL4["Peer connected → register_peer + sybil check"]
+            EL5["Peer disconnected → unregister_peer"]
+            EL6["rpc channel → handle_tx_proposal"]
+            EL7["consensus timeout → cleanup stale votes"]
+            EL8["idle timeout → disconnect peers"]
+        end
+    end
+
+    Transport --> Security
+    Security --> Multiplex
+    Multiplex --> Identify
+    Identify --> Protocols
+    Protocols --> EventLoop
 ```
 
 ---
@@ -138,29 +124,22 @@ let gossipsub = gossipsub::Behaviour::new(
 
 ### Flujo de Broadcast
 
-```
-Validator recibe TxProposal
-        │
-        ▼
-1. Validar: nonce + timestamp + dedup
-        │
-        ▼
-2. Crear SignedVote + firmar Ed25519
-        │
-        ▼
-3. swarm.behaviour_mut().gossipsub.publish(topic, payload)
-        │
-        ▼
-4. Mesh peers (~6) reciben en ~1-5ms
-        │
-        ▼
-5. Mesh peers re-broadcast (fan-out)
-        │
-        ▼
-6. Todos los validadores reciben en <100ms
-        │
-        ▼
-7. Cada validador: verifica firma → cuenta voto → quorum 2/3
+```mermaid
+sequenceDiagram
+    participant V as Validator
+    participant Mesh as Mesh Peers (~6)
+    participant All as All Validators
+
+    V->>V: 1. Validar TxProposal<br/>(nonce + timestamp + dedup)
+    V->>V: 2. Crear SignedVote + firmar Ed25519
+    V->>Mesh: 3. gossipsub.publish(topic, payload)
+    Note over V,Mesh: ~1-5ms
+
+    Mesh->>Mesh: 4. Recibe mensaje
+    Mesh->>All: 5. Re-broadcast (fan-out)
+
+    Note over All: <100ms total
+    All->>All: 7. Verifica firma → Cuenta voto → Quorum 2/3
 ```
 
 ---
@@ -229,11 +208,18 @@ let request_response = request_response::Behaviour::new(
 
 ### Protocolo
 
-```
-Request:  SyncRequest
-Response: SyncResponse { transactions: Vec<Transaction> }
+```mermaid
+flowchart LR
+    subgraph sync["Sync Protocol"]
+        direction TB
+        Req["Request: SyncRequest"]
+        Resp["Response: SyncResponse { transactions: Vec<Transaction> }"]
+        Proto["Protocol: /ebpf-blockchain/sync/1.0.0"]
+    end
 
-Protocol: /ebpf-blockchain/sync/1.0.0
+    Req --> Resp
+    style Req fill:#2196f3,color:#fff
+    style Resp fill:#4caf50,color:#fff
 ```
 
 ---

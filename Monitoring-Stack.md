@@ -6,38 +6,38 @@ Stack de observabilidad GLPM: Grafana, Loki, Prometheus, Tempo, Alertmanager y N
 
 ## Arquitectura del Stack
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│               MONITORING STACK (Docker Compose)                       │
-│                                                                      │
-│  Docker Network: ebpf-observability (bridge)                         │
-│                                                                      │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐           │
-│  │  Prometheus  │    │  Grafana     │    │    Loki      │           │
-│  │  :9090       │    │  :3000       │    │  :3100       │           │
-│  │              │    │              │    │              │           │
-│  │ Scrape       │    │ Dashboards   │    │ Log          │           │
-│  │ Alerts       │    │ Visualize    │    │ Ingest       │           │
-│  │ Storage 15d  │    │ Query        │    │ Query        │           │
-│  └──────┬───────┘    └──────┬───────┘    └──────┬───────┘           │
-│         │                   │                   │                    │
-│  ┌──────▼───────┐    ┌──────▼───────┐    ┌──────▼───────┐           │
-│  │  Alert       │    │  Tempo       │    │  Promtail    │           │
-│  │  Manager     │    │  :3200       │    │  :9080       │           │
-│  │  :9093       │    │  :4317       │    │              │           │
-│  │              │    │  :4318       │    │ Log          │           │
-│  │ Route &      │    │  OTLP        │    │ Collector    │           │
-│  │ Inhibit      │    │  Traces      │    │ JSON +       │           │
-│  └──────────────┘    └──────────────┘    │ Docker +     │           │
-│                                          │ System       │           │
-│  ┌──────────────────┐    ┌──────────────▼──────────────┐           │
-│  │ Node             │    │  EBPF Log                   │           │
-│  │ Exporter         │    │  Forwarder                  │           │
-│  │  :9100           │    │  (Custom Docker)            │           │
-│  │                  │    │  SSH + Python               │           │
-│  │ System metrics   │    │  Scrapes remote eBPF logs   │           │
-│  └──────────────────┘    └─────────────────────────────┘           │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Network["Docker Network: ebpf-observability (bridge)"]
+        direction TB
+
+        subgraph Core["Core Services"]
+            Prometheus["Prometheus :9090<br/>Scrape · Alerts · Storage 15d"]
+            Grafana["Grafana :3000<br/>Dashboards · Visualize · Query"]
+            Loki["Loki :3100<br/>Log Ingest · Query"]
+        end
+
+        subgraph Alerting["Alerting"]
+            AlertManager["Alertmanager :9093<br/>Route & Inhibit"]
+        end
+
+        subgraph Tracing["Tracing"]
+            Tempo["Tempo :3200 · :4317 · :4318<br/>OTLP Traces"]
+        end
+
+        subgraph Collectors["Log Collectors"]
+            Promtail["Promtail :9080<br/>Log Collector<br/>JSON + Docker + System"]
+            NodeExporter["Node Exporter :9100<br/>System metrics"]
+            EBPFForwarder["EBPF Log Forwarder<br/>Custom Docker<br/>SSH + Python<br/>Scrapes remote eBPF logs"]
+        end
+    end
+
+    Prometheus --> Grafana
+    Loki --> Grafana
+    Tempo --> Grafana
+    Prometheus --> AlertManager
+    NodeExporter --> Prometheus
+    EBPFForwarder --> Promtail --> Loki
 ```
 
 ---

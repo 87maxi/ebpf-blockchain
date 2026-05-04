@@ -6,51 +6,52 @@ Base de datos RocksDB embebida: modelado de datos, persistencia, backup y recove
 
 ## Arquitectura de Storage
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    STORAGE LAYER (RocksDB)                        │
-│                                                                   │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │              Application API                              │   │
-│  │  (api/, consensus/, security/, p2p/)                      │   │
-│  └──────────────────────┬───────────────────────────────────┘   │
-│                         │                                        │
-│  ┌──────────────────────▼───────────────────────────────────┐   │
-│  │              db/rocksdb.rs                                │   │
-│  │  ┌────────────────────────────────────────────────────┐  │   │
-│  │  │  RocksDB Instance                                  │  │   │
-│  │  │  · LSM-tree engine                                 │  │   │
-│  │  │  · Compresión SNAPPY                               │  │   │
-│  │  │  · Max open files: 1000                            │  │   │
-│  │  │  · Create if missing                               │  │   │
-│  │  └────────────────────────────────────────────────────┘  │   │
-│  └──────────────────────┬───────────────────────────────────┘   │
-│                         │                                        │
-│  ┌──────────────────────▼───────────────────────────────────┐   │
-│  │              db/backup.rs                                 │   │
-│  │  ┌────────────────────────────────────────────────────┐  │   │
-│  │  │  Backup Manager                                    │  │   │
-│  │  │  · Scheduled backups cada 6h                       │  │   │
-│  │  │  · Latest backup symlink                           │  │   │
-│  │  │  · Auto-recovery from latest                       │  │   │
-│  │  └────────────────────────────────────────────────────┘  │   │
-│  └──────────────────────────────────────────────────────────┘   │
-│                                                                   │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │                  Filesystem Layout                        │   │
-│  │                                                          │   │
-│  │  /var/lib/ebpf-blockchain/{hostname}/                    │   │
-│  │  ├── BLOCKING_STORE  (blocks, txs, state, consensus)     │   │
-│  │  ├── PEERSTORE_DB    (peers, addresses, sybil)           │   │
-│  │  ├── PROCESSED_DB    (nonces, replay protection)         │   │
-│  │  └── identity.key      (Ed25519 keypair)                 │   │
-│  │                                                          │   │
-│  │  /var/lib/ebpf-blockchain/backups/{hostname}/            │   │
-│  │  ├── 2026-01-15T10:00:00Z/                               │   │
-│  │  ├── 2026-01-15T16:00:00Z/                               │   │
-│  │  └── latest → 2026-01-15T16:00:00Z/                      │   │
-│  └──────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Storage["STORAGE LAYER (RocksDB)"]
+        direction TB
+
+        subgraph AppAPI["Application API"]
+            A1["api/"]
+            A2["consensus/"]
+            A3["security/"]
+            A4["p2p/"]
+        end
+
+        subgraph RocksDB["db/rocksdb.rs"]
+            R1["RocksDB Instance"]
+            R2["LSM-tree engine"]
+            R3["Compresión SNAPPY"]
+            R4["Max open files: 1000"]
+            R5["Create if missing"]
+        end
+
+        subgraph Backup["db/backup.rs"]
+            B1["Backup Manager"]
+            B2["Scheduled backups cada 6h"]
+            B3["Latest backup symlink"]
+            B4["Auto-recovery from latest"]
+        end
+
+        subgraph FS["Filesystem Layout"]
+            direction TB
+            subgraph DataDir["/var/lib/ebpf-blockchain/{hostname}/"]
+                D1["BLOCKING_STORE<br/>(blocks, txs, state, consensus)"]
+                D2["PEERSTORE_DB<br/>(peers, addresses, sybil)"]
+                D3["PROCESSED_DB<br/>(nonces, replay protection)"]
+                D4["identity.key<br/>(Ed25519 keypair)"]
+            end
+
+            subgraph Backups["/var/lib/ebpf-blockchain/backups/{hostname}/"]
+                BP1["2026-01-15T10:00:00Z/"]
+                BP2["2026-01-15T16:00:00Z/"]
+                BP3["latest → 2026-01-15T16:00:00Z/"]
+            end
+        end
+    end
+
+    AppAPI --> RocksDB --> Backup
+    RocksDB --> FS
 ```
 
 ---
@@ -197,39 +198,38 @@ let db = DB::open(&opts, data_path).expect("Failed to open RocksDB");
 
 ### Backup Schedule
 
-```
-Cada 6 horas (00:00, 06:00, 12:00, 18:00):
-┌──────────────────────────────────────────────────────┐
-│ 1. Crear timestamp: 2026-01-15T10:00:00Z             │
-│ 2. Backup dir: /var/lib/ebpf-blockchain/backups/     │
-│    {hostname}/{timestamp}/                            │
-│ 3. RocksDB backup_to_dir()                            │
-│ 4. Actualizar symlink "latest"                        │
-│ 5. Cleanup: mantener últimos 7 backups                │
-│ 6. backup_created_total.inc()                         │
-└──────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph Schedule["Cada 6 horas (00:00, 06:00, 12:00, 18:00)"]
+        direction TB
+        S1["1. Crear timestamp: 2026-01-15T10:00:00Z"]
+        S2["2. Backup dir: backups/{hostname}/{timestamp}/"]
+        S3["3. RocksDB backup_to_dir()"]
+        S4["4. Actualizar symlink latest"]
+        S5["5. Cleanup: mantener últimos 7 backups"]
+        S6["6. backup_created_total.inc()"]
+    end
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    style S6 fill:#4caf50,color:#fff
 ```
 
 ### Recovery Process
 
-```
-Nodo inicia → init_db()
-        │
-        ├─ data_path existe → abrir RocksDB normalmente
-        │
-        └─ NO existe → buscar backup más reciente
-                    │
-                    ▼
-            /var/lib/ebpf-blockchain/backups/{host}/latest
-                    │
-                    ▼
-            Restaurar desde "latest"
-                    │
-                    ▼
-            Abrir RocksDB con datos restaurados
-                    │
-                    ▼
-            Verificar latest_height vs último checkpoint
+```mermaid
+flowchart TD
+    Start["Nodo inicia → init_db()"] --> Check{"¿data_path existe?"}
+
+    Check -->|SÍ| OpenDB["Abrir RocksDB normalmente"]
+    Check -->|NO| FindBackup["Buscar backup más reciente"]
+
+    FindBackup --> Latest["backups/{hostname}/latest"]
+    Latest --> Restore["Restaurar desde latest"]
+    Restore --> OpenRestored["Abrir RocksDB con datos restaurados"]
+    OpenRestored --> Verify["Verificar latest_height vs último checkpoint"]
+
+    style OpenDB fill:#4caf50,color:#fff
+    style Verify fill:#4caf50,color:#fff
 ```
 
 ---
