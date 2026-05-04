@@ -69,15 +69,15 @@ graph TB
 
 ```mermaid
 flowchart TD
-    A["Paquete Ethernet entra (NIC driver)"] --> B["Parse Ethernet Header<br/>src_mac · dst_mac · eth_type"]
-    B --> C{eth_type == 0x0800?<br/>(IPv4)?}
+    A["Paquete Ethernet entra NIC driver"] --> B["Parse Ethernet Header<br/>src_mac · dst_mac · eth_type"]
+    B --> C["Verificar eth_type == 0x0800 IPv4"]
     C -->|NO| D["XDP_PASS"]
     C -->|YES| E["Parse IPv4 Header<br/>src_ip · dst_ip · protocol"]
-    E --> F["NODES_BLACKLIST lookup<br/>LPM Trie: match src_ip prefix"]
-    F --> G{Found in<br/>BLACKLIST?}
+    E --> F["NODES_BLACKLIST lookup<br/>LPM Trie match src_ip prefix"]
+    F --> G{"Encontrado en BLACKLIST"}
     G -->|YES| H["XDP_DROP<br/>Descartar en driver NIC"]
-    G -->|NO| I["NODES_WHITELIST lookup<br/>LPM Trie: match src_ip prefix"]
-    I --> J{Found in<br/>WHITELIST?}
+    G -->|NO| I["NODES_WHITELIST lookup<br/>LPM Trie match src_ip prefix"]
+    I --> J{"Encontrado en WHITELIST"}
     J -->|YES| K["XDP_PASS<br/>Continuar al stack de red"]
     J -->|NO| L["XDP_DROP<br/>Descartar en driver NIC"]
 ```
