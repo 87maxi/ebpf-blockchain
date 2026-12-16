@@ -106,6 +106,39 @@ pub use poly::{
 };
 
 // =============================================================================
+// R1CS Circuit Exports (Phase 4)
+// =============================================================================
+
+// Transaction circuit
+pub use constraints::{
+    Transaction,
+    TransactionWitness,
+    TransactionCircuit,
+};
+
+// Vote circuit
+pub use constraints::{
+    Vote,
+    VoteWitness,
+    VoteCircuit,
+};
+
+// Block circuit
+pub use constraints::{
+    Block,
+    BlockWitness,
+    BlockCircuit,
+};
+
+// Full circuit synthesis
+pub use constraints::{
+    FullCircuit,
+    FullCircuitWitness,
+    FullCircuitSynthesis,
+    ConstraintSystemBuilder,
+};
+
+// =============================================================================
 // Tipos Convenience
 // =============================================================================
 
