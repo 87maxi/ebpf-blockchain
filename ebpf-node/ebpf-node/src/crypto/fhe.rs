@@ -5,6 +5,7 @@
 //! and manages the crypto parameters.
 
 use serde::{Deserialize, Serialize};
+use rand::{Rng, thread_rng};
 
 /// FHE Parameters for RLWE - PoC de Red
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -133,9 +134,80 @@ impl FheEngine {
     pub fn rotate_keys(&mut self) {
         let new_secret = generate_mock_secret_key(self.params.degree);
         let new_public = generate_mock_public_key(&new_secret, self.params.degree);
-        
+
         self.secret_key_bytes = new_secret;
         self.public_key_bytes = new_public;
+    }
+
+    /// Batch encrypt multiple inputs for performance optimization
+    ///
+    /// For PoC: Sequential batch encryption (single-threaded).
+    /// Production: Implement parallel batch encryption using rayon.
+    pub fn batch_encrypt(&self, inputs: &[&[u8]]) -> Result<Vec<Vec<u8>>, FheError> {
+        if inputs.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut results = Vec::with_capacity(inputs.len());
+        for input in inputs {
+            let encrypted = self.encrypt(input)?;
+            results.push(encrypted);
+        }
+
+        Ok(results)
+    }
+
+    /// Batch decrypt multiple ciphertexts for performance optimization
+    ///
+    /// For PoC: Sequential batch decryption (single-threaded).
+    /// Production: Implement parallel batch decryption using rayon.
+    pub fn batch_decrypt(&self, ciphertexts: &[&[u8]]) -> Result<Vec<Vec<u8>>, FheError> {
+        if ciphertexts.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut results = Vec::with_capacity(ciphertexts.len());
+        for ct in ciphertexts {
+            let decrypted = self.decrypt(ct)?;
+            results.push(decrypted);
+        }
+
+        Ok(results)
+    }
+
+    /// Batch homomorphic addition of multiple ciphertext pairs
+    ///
+    /// For PoC: Sequential batch operation.
+    /// Production: Implement parallel batch addition.
+    pub fn batch_homomorphic_add(
+        &self,
+        pairs: &[(Vec<u8>, Vec<u8>)],
+    ) -> Result<Vec<Vec<u8>>, FheError> {
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut results = Vec::with_capacity(pairs.len());
+        for (ct_a, ct_b) in pairs {
+            let result = self.homomorphic_add(&ct_a, &ct_b)?;
+            results.push(result);
+        }
+
+        Ok(results)
+    }
+
+    /// Get estimated batch encryption time for n inputs (ms)
+    pub fn estimated_batch_encrypt_time_ms(&self, n: usize) -> u64 {
+        // Baseline encryption time for PoC: ~10ms per operation
+        // Production: would measure actual performance
+        (10 * n) as u64
+    }
+
+    /// Get estimated batch decryption time for n inputs (ms)
+    pub fn estimated_batch_decrypt_time_ms(&self, n: usize) -> u64 {
+        // Baseline decryption time for PoC: ~50ms per operation
+        // Production: would measure actual performance
+        (50 * n) as u64
     }
 }
 
@@ -241,7 +313,7 @@ impl std::error::Error for FheError {}
 // Mock random byte generator for PoC
 fn random_byte() -> u8 {
     // In production: would use secure random number generator
-    42u8
+    thread_rng().gen::<u8>()
 }
 
 trait ToU8 {
@@ -251,5 +323,171 @@ trait ToU8 {
 impl ToU8 for u8 {
     fn to_u8(&self) -> u8 {
         *self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_fhe_engine_creation() {
+        let engine = FheEngine::new();
+        let params = engine.parameters();
+        assert_eq!(params.degree, 1024);
+        assert_eq!(params.modulus_bits, 50);
+        assert_eq!(params.security_bits, 80);
+    }
+
+    #[test]
+    fn test_encrypt_decrypt() {
+        let engine = FheEngine::new();
+        let plaintext = b"Hello, World!";
+        
+        let encrypted = engine.encrypt(plaintext).unwrap();
+        assert!(!encrypted.is_empty());
+        
+        let decrypted = engine.decrypt(&encrypted).unwrap();
+        assert_eq!(decrypted, plaintext);
+    }
+
+    #[test]
+    fn test_homomorphic_operations() {
+        let engine = FheEngine::new();
+        let a = vec![1u8, 2, 3];
+        let b = vec![4u8, 5, 6];
+        
+        let result = engine.homomorphic_add(&a, &b).unwrap();
+        assert_eq!(result.len(), 3);
+    }
+
+    #[test]
+    fn test_noise_budget() {
+        let engine = FheEngine::new();
+        let budget = engine.noise_budget();
+        assert!(budget > 0);
+        assert!(budget <= 40); // 80/2 = 40 for PoC
+    }
+
+    #[test]
+    fn test_batch_encrypt() {
+        let engine = FheEngine::new();
+        let inputs: Vec<&[u8]> = vec![
+            b"msg1",
+            b"msg2",
+            b"msg3",
+        ];
+        
+        let results = engine.batch_encrypt(&inputs).unwrap();
+        assert_eq!(results.len(), 3);
+        
+        // Verify each message was encrypted
+        for (i, result) in results.iter().enumerate() {
+            assert!(!result.is_empty());
+            
+            // Decrypt and verify
+            let decrypted = engine.decrypt(result).unwrap();
+            assert_eq!(decrypted, inputs[i]);
+        }
+    }
+
+    #[test]
+    fn test_batch_decrypt() {
+        let engine = FheEngine::new();
+        let plaintexts: Vec<&[u8]> = vec![
+            b"msg1",
+            b"msg2",
+            b"msg3",
+        ];
+        
+        // First encrypt
+        let ciphertexts: Vec<Vec<u8>> = plaintexts
+            .iter()
+            .map(|p| engine.encrypt(p).unwrap())
+            .collect();
+        
+        // Then batch decrypt
+        let ciphertext_refs: Vec<&[u8]> = ciphertexts.iter().map(|c| c.as_slice()).collect();
+        let results = engine.batch_decrypt(&ciphertext_refs).unwrap();
+        
+        assert_eq!(results.len(), 3);
+        for (i, result) in results.iter().enumerate() {
+            assert_eq!(result, plaintexts[i]);
+        }
+    }
+
+    #[test]
+    fn test_batch_homomorphic_add() {
+        let engine = FheEngine::new();
+        let pairs: Vec<(Vec<u8>, Vec<u8>)> = vec![
+            (vec![1u8, 2, 3], vec![4u8, 5, 6]),
+            (vec![10u8, 20, 30], vec![40u8, 50, 60]),
+        ];
+        
+        let results = engine.batch_homomorphic_add(&pairs).unwrap();
+        assert_eq!(results.len(), 2);
+        assert!(!results[0].is_empty());
+        assert!(!results[1].is_empty());
+    }
+
+    #[test]
+    fn test_empty_batch_operations() {
+        let engine = FheEngine::new();
+        
+        // Empty batch encrypt
+        let results = engine.batch_encrypt(&[]).unwrap();
+        assert_eq!(results.len(), 0);
+        
+        // Empty batch decrypt
+        let results = engine.batch_decrypt(&[]).unwrap();
+        assert_eq!(results.len(), 0);
+        
+        // Empty batch homomorphic add
+        let pairs: Vec<(Vec<u8>, Vec<u8>)> = vec![];
+        let results = engine.batch_homomorphic_add(&pairs).unwrap();
+        assert_eq!(results.len(), 0);
+    }
+
+    #[test]
+    fn test_estimated_times() {
+        let engine = FheEngine::new();
+        
+        // Estimate times for batch operations
+        let encrypt_time = engine.estimated_batch_encrypt_time_ms(10);
+        assert_eq!(encrypt_time, 100); // 10ms * 10
+        
+        let decrypt_time = engine.estimated_batch_decrypt_time_ms(10);
+        assert_eq!(decrypt_time, 500); // 50ms * 10
+    }
+
+    #[test]
+    fn test_key_rotation() {
+        let mut engine = FheEngine::new();
+        let original_secret = engine.secret_key_bytes.clone();
+        let original_public = engine.public_key_bytes.clone();
+        
+        // Rotate keys
+        engine.rotate_keys();
+        
+        // Verify keys changed
+        assert_ne!(engine.secret_key_bytes, original_secret);
+        assert_ne!(engine.public_key_bytes, original_public);
+        
+        // Verify new keys work
+        let plaintext = b"test message";
+        let encrypted = engine.encrypt(plaintext).unwrap();
+        let decrypted = engine.decrypt(&encrypted).unwrap();
+        assert_eq!(decrypted, plaintext);
+    }
+
+    #[test]
+    fn test_can_operate() {
+        let engine = FheEngine::new();
+        
+        // Can operate with low noise
+        assert!(engine.can_operate(10));
+        
+        // Cannot operate with high noise (exceeds budget)
+        assert!(!engine.can_operate(100));
     }
 }
