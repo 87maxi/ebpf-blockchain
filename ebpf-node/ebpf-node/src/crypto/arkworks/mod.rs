@@ -11,6 +11,7 @@ pub mod field;
 pub mod curve;
 pub mod poly;
 pub mod constraints;
+pub mod snark;
 
 // =============================================================================
 // Re-exports Principales
@@ -137,6 +138,24 @@ pub use constraints::{
     FullCircuitSynthesis,
     ConstraintSystemBuilder,
 };
+
+// =============================================================================
+// SNARK Exports (Phase 5)
+// =============================================================================
+
+// Groth16 structures
+pub use snark::{
+    Groth16Proof,
+    Groth16ProvingKey,
+    Groth16VerifyingKey,
+    Groth16Setup,
+    Groth16ProofGenerator,
+    Groth16ProofVerifier,
+    Groth16Snark,
+};
+
+// SNARK errors
+pub use snark::SnarkError;
 
 // =============================================================================
 // Tipos Convenience
