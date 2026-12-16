@@ -20,6 +20,7 @@ use crate::p2p::behaviour::{MyBehaviour, MyBehaviourEvent};
 use crate::p2p::swarm::GOSSIPSUB_TOPIC;
 use crate::metrics::prometheus::*;
 use crate::config::cli::get_ip_from_multiaddr;
+use crate::p2p::fhe_consensus::ENCRYPTED_MESSAGE_PREFIX;
 
 use ed25519_dalek::{VerifyingKey, SIGNATURE_LENGTH, Signer, Signature};
 use tracing::{info, warn, error};
@@ -41,6 +42,19 @@ async fn handle_gossip_message_inner(
     MESSAGES_RECEIVED.with_label_values(&["gossip"]).inc();
     BANDWIDTH_RECEIVED.inc_by(message.data.len() as u64);
     PACKETS_TRACE.with_label_values(&[&sender, "gossip"]).inc();
+
+    // FHE-201: Check for FHE-encrypted message
+    // Messages encrypted with FHE start with a special prefix
+    if message.data.starts_with(ENCRYPTED_MESSAGE_PREFIX.as_bytes()) {
+        handle_encrypted_message(
+            swarm,
+            message,
+            propagation_source,
+            node_state,
+            topic,
+        ).await;
+        return;
+    }
 
     // P1-3: Try to parse as SignedVote first (new format with Ed25519 verification)
     if let Ok(signed_vote) = serde_json::from_slice::<SignedVote>(&message.data) {
@@ -527,6 +541,56 @@ async fn handle_malicious_message(
             }
         } else {
             tracing::error!("Failed to convert NODES_BLACKLIST to LpmTrie");
+        }
+    }
+}
+
+/// Handle FHE-encrypted messages
+async fn handle_encrypted_message(
+    swarm: &mut Swarm<MyBehaviour>,
+    message: gossipsub::Message,
+    propagation_source: libp2p::PeerId,
+    node_state: &NodeState,
+    topic: &gossipsub::IdentTopic,
+) {
+    FHE_ENCRYPTED_MESSAGES_RECEIVED.inc();
+    
+    info!(
+        event = "encrypted_message_received",
+        sender = %propagation_source,
+        "FHE-encrypted message received"
+    );
+
+    // Decrypt using FHEConsensus
+    let mut fhe_consensus = node_state.fhe_consensus.lock().unwrap();
+    
+    match fhe_consensus.decrypt_and_validate_vote(message) {
+        Ok((decrypted_vote, _source_peer)) => {
+            info!(
+                event = "encrypted_vote_decrypted",
+                voter = %decrypted_vote.voter_id,
+                tx_id = %decrypted_vote.tx_id,
+                "Encrypted vote decrypted successfully"
+            );
+
+            // Handle decrypted vote (same as regular vote but with decrypted voter_id)
+            handle_vote(
+                swarm,
+                decrypted_vote.tx_id,
+                decrypted_vote.voter_id,
+                propagation_source,
+                node_state,
+                topic,
+            ).await;
+        }
+        Err(e) => {
+            error!(
+                event = "encrypted_vote_decryption_failed",
+                sender = %propagation_source,
+                error = %e,
+                "Failed to decrypt encrypted vote"
+            );
+            FHE_ENCRYPTED_MESSAGES_REJECTED.inc();
         }
     }
 }

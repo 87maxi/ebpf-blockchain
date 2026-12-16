@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
 use crate::security::{eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection, sybil::SybilProtection};
+use crate::crypto::{FheEngine, FHEConsensus};
 
 // Import Digest trait for SHA-256 hashing
 use sha2::Digest;
@@ -228,6 +229,8 @@ pub struct NodeState {
     // TAREA 4: Ed25519 signing/verification keys for real vote signatures
     pub signing_key: Arc<Mutex<Option<ed25519_dalek::SigningKey>>>,
     pub verifying_key: Arc<ed25519_dalek::VerifyingKey>,
+    // FHE Consensus Module for encrypted voting
+    pub fhe_consensus: Arc<Mutex<crate::p2p::fhe_consensus::FHEConsensus>>,
 }
 
 // --- Block Structure ---

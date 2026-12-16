@@ -20,7 +20,7 @@ use db::backup::schedule_backups;
 use ebpf::loader::{load_binary, load};
 use ebpf::programs::attach_all;
 use ebpf::hot_reload::EbpfHotReloadManager;
-use metrics::prometheus::{initialize_metrics, PEERS_CONNECTED, PEERS_IDENTIFIED, PEERS_SAVED, BLOCKS_PROPOSED, KPROBE_HIT_COUNT, HOT_RELOAD_SUCCESS_TOTAL, HOT_RELOAD_FAILURE_TOTAL, SWARM_DIAL_ERRORS_TOTAL, ROCKSDB_WRITE_RATE_BYTES_TOTAL, ROCKSDB_DB_SIZE_BYTES, API_REQUEST_DURATION, API_REQUESTS_TOTAL, RINGBUF_BUFFER_UTILIZATION};
+use metrics::prometheus::{initialize_metrics, PEERS_CONNECTED, PEERS_IDENTIFIED, PEERS_SAVED, BLOCKS_PROPOSED, KPROBE_HIT_COUNT, HOT_RELOAD_SUCCESS_TOTAL, HOT_RELOAD_FAILURE_TOTAL, SWARM_DIAL_ERRORS_TOTAL, ROCKSDB_WRITE_RATE_BYTES_TOTAL, ROCKSDB_DB_SIZE_BYTES, API_REQUEST_DURATION, API_REQUESTS_TOTAL, RINGBUF_BUFFER_UTILIZATION, FHE_ENCRYPTED_MESSAGES_SENT, FHE_ENCRYPTED_MESSAGES_RECEIVED, FHE_ENCRYPTED_MESSAGES_REJECTED};
 use p2p::behaviour::MyBehaviour;
 use p2p::swarm::{create_swarm, create_gossipsub, setup_listening_and_subscription};
 use security::eclipse::EclipseProtection;
@@ -320,7 +320,33 @@ async fn main() -> anyhow::Result<()> {
     let verifying_key_inner = ed25519_dalek::VerifyingKey::from(&signing_key_inner);
     let signing_key = Arc::new(std::sync::Mutex::new(Some(signing_key_inner)));
     let verifying_key = Arc::new(verifying_key_inner);
-    
+
+    // =============================================================================
+    // FHE INTEGRATION: Initialize FHE Engine and FHEConsensus
+    // =============================================================================
+    // Initialize FheEngine with RLWE parameters optimized for PoC
+    // degree=1024: Security level 80 bits, good for research PoC
+    // q=2^50: Reduced polynomial modulus for performance optimization
+    // security=80: Sufficient for experimental verification
+    info!("Initializing FHE Engine with RLWE parameters...");
+    let fhe_engine = Arc::new(Mutex::new(
+        crate::crypto::FheEngine::with_params(
+            1024, // degree: polynomial degree
+            2u64.pow(50), // q: polynomial modulus (reduced for PoC)
+            80, // security: security level in bits
+        )
+    ));
+    info!("FHE Engine initialized: degree=1024, q=2^50, security=80 bits");
+
+    // Initialize FHEConsensus module for encrypted voting
+    let fhe_consensus = Arc::new(Mutex::new(
+        crate::p2p::fhe_consensus::FHEConsensus::new(
+            topic.clone(),
+            fhe_engine.clone(),
+        )
+    ));
+    info!("FHEConsensus module initialized for encrypted consensus");
+
     let node_state = NodeState {
         start_time: std::time::Instant::now(),
         db: db.clone(),
@@ -348,6 +374,8 @@ async fn main() -> anyhow::Result<()> {
         // TAREA 4: Ed25519 signing/verification keys
         signing_key: signing_key.clone(),
         verifying_key: verifying_key.clone(),
+        // FHE Consensus Module
+        fhe_consensus: fhe_consensus.clone(),
     };
     
     // =============================================================================

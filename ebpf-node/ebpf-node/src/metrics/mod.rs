@@ -13,3 +13,10 @@ pub use prometheus::{
     API_REQUESTS_TOTAL,
     RINGBUF_BUFFER_UTILIZATION,
 };
+
+// Re-export FHE metrics for P2P module
+pub use prometheus::{
+    FHE_ENCRYPTED_MESSAGES_SENT,
+    FHE_ENCRYPTED_MESSAGES_RECEIVED,
+    FHE_ENCRYPTED_MESSAGES_REJECTED,
+};

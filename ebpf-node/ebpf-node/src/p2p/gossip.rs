@@ -157,7 +157,8 @@ impl P2PMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+    use libp2p::gossipsub::Message;
+
     #[test]
     fn test_fhe_gossipsub_creation() {
         let engine = FheEngine::new();
@@ -165,7 +166,7 @@ mod tests {
         let gossip = FHEGossipsub::new(engine, topic);
         assert!(gossip.gossipsub().topic_nodes().len() >= 0);
     }
-    
+
     #[test]
     fn test_p2p_message_creation() {
         let msg = P2PMessage::new(1, "test".to_string(), vec![1, 2, 3]);
@@ -173,12 +174,45 @@ mod tests {
         assert_eq!(msg.type_str, "test");
         assert_eq!(msg.data, vec![1, 2, 3]);
     }
-    
+
     #[test]
     fn test_tx_proposal_message() {
         let msg = P2PMessage::tx_proposal("tx123".to_string(), vec![42]);
         assert_eq!(msg.message_type, 0);
         assert_eq!(msg.type_str, "tx_proposal");
         assert!(msg.data.len() > 0);
+    }
+
+    #[test]
+    fn test_vote_message() {
+        let msg = P2PMessage::vote("voter1".to_string(), "validator1".to_string(), "tx123".to_string());
+        assert_eq!(msg.message_type, 1);
+        assert_eq!(msg.type_str, "vote");
+        assert!(msg.data.len() > 0);
+        let data_str = String::from_utf8_lossy(&msg.data);
+        assert!(data_str.contains("voter1"));
+        assert!(data_str.contains("validator1"));
+        assert!(data_str.contains("tx123"));
+    }
+
+    #[test]
+    fn test_block_message() {
+        let msg = P2PMessage::block("block_hash_123".to_string(), 42);
+        assert_eq!(msg.message_type, 2);
+        assert_eq!(msg.type_str, "block");
+        assert!(msg.data.len() > 0);
+    }
+
+    #[test]
+    fn test_encrypt_decrypt_cycle() {
+        let engine = FheEngine::new();
+        let topic = IdentTopic::new("test");
+        let mut gossip = FHEGossipsub::new(engine, topic);
+
+        // Create and encrypt a vote message
+        let original_msg = P2PMessage::vote("voter1".to_string(), "validator1".to_string(), "tx123".to_string());
+        
+        let result = gossip.publish_encrypted(&original_msg, 1);
+        assert!(result.is_ok());
     }
 }

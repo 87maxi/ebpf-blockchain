@@ -16,6 +16,9 @@ use crate::crypto::{
 };
 use crate::p2p::gossip::{FHEGossipsub, P2PMessage};
 
+/// Prefix for FHE-encrypted messages (detectable in event_loop)
+pub const ENCRYPTED_MESSAGE_PREFIX: &str = "FHE_ENCRYPTED:";
+
 /// Consensus con FHE - Votos Anónimos
 pub struct FHEConsensus {
     /// FHE Engine
@@ -179,12 +182,12 @@ pub async fn handle_fhe_consensus_round(
         tx_id = %tx_id,
         "FHE Consensus round started"
     );
-    
+
     // TODO: Implement consensus round with encrypted votes
     // TODO: Collect encrypted votes from validators
     // TODO: Verify quorum (2/3) with encrypted votes
     // TODO: Create block when quorum reached
-    
+
     // For PoC: Simulate consensus round
     let _vote = consensus.broadcast_encrypted_vote(
         tx_id.clone(),
@@ -192,20 +195,68 @@ pub async fn handle_fhe_consensus_round(
         node_state.local_peer_id.clone(),
         0,
     );
-    
+
     info!(
         event = "fhe_consensus_round_complete",
         tx_id = %tx_id,
         "FHE Consensus round complete"
     );
-    
+
     Ok(None) // Return block when consensus complete
+}
+
+/// FHE Quorum Verification - Count encrypted votes without decryption
+///
+/// For PoC: Count vote ciphertexts (not actual quorum verification).
+/// Production: Use threshold decryption or ZK proofs to verify quorum
+/// without revealing individual vote contents.
+pub fn check_quorum_encrypted(
+    node_state: &NodeState,
+    tx_id: &str,
+    total_validators: usize,
+) -> Result<(usize, bool), Box<dyn std::error::Error>> {
+    // Count stored vote ciphertexts for this transaction
+    let vote_key_prefix = format!("encrypted_vote:{}:", tx_id);
+    
+    let mut vote_count = 0;
+    let iter = node_state.db.iterator(rocksdb::IteratorMode::Start);
+    
+    for item in iter {
+        if let Ok((key, _value)) = item {
+            if let Ok(key_str) = String::from_utf8(key.to_vec()) {
+                if key_str.starts_with(&vote_key_prefix) {
+                    vote_count += 1;
+                }
+            }
+        }
+    }
+    
+    // Calculate quorum threshold (2/3 majority)
+    let quorum_threshold = (total_validators * 2 + 2) / 3;
+    let quorum_reached = vote_count >= quorum_threshold;
+    
+    info!(
+        event = "fhe_quorum_check",
+        tx_id = %tx_id,
+        encrypted_votes = vote_count,
+        quorum_threshold = quorum_threshold,
+        quorum_reached = quorum_reached,
+        "FHE quorum verification (PoC mode: counting encrypted votes)"
+    );
+    
+    Ok((vote_count, quorum_reached))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+    use std::sync::Arc;
+    use rocksdb::DB;
+    use tokio::sync::{mpsc, broadcast};
+    use crate::config::node::{NodeConfig};
+    use crate::security::{PeerStore, ReplayProtection, SybilProtection, EclipseProtection};
+    use crate::crypto::{FheEngine};
+
     #[test]
     fn test_fhe_consensus_creation() {
         let engine = FheEngine::new();
@@ -213,21 +264,81 @@ mod tests {
         let consensus = FHEConsensus::new(engine, topic);
         assert!(consensus.engine().parameters().degree == 1024);
     }
-    
+
     #[test]
     fn test_encrypt_vote() {
         let engine = FheEngine::new();
         let consensus = FHEConsensus::new(engine, IdentTopic::new("test"));
-        
+
         let result = consensus.create_and_encrypt_vote(
             "tx123".to_string(),
             "voter1".to_string(),
             "validator1".to_string(),
         );
-        
+
         assert!(result.is_ok());
         let encrypted = result.unwrap();
         assert!(!encrypted.tx_id.data.is_empty());
         assert!(!encrypted.voter_id.data.is_empty());
+    }
+
+    #[test]
+    fn test_quorum_verification() {
+        // Create test database
+        let db_path = "/tmp/test_fhe_quorum_db";
+        let db = DB::open_default(db_path).expect("Failed to open test DB");
+        
+        // Create mock node_state
+        let node_state = NodeState {
+            start_time: std::time::Instant::now(),
+            db: Arc::new(db.clone()),
+            peer_store: PeerStore::new(Arc::new(db.clone())),
+            replay_protection: ReplayProtection::new(Arc::new(db.clone())),
+            sybil_protection: SybilProtection::new(Arc::new(db.clone()), 3),
+            eclipse_protection: EclipseProtection::new(Arc::new(db.clone())),
+            tx_rpc: mpsc::channel(100).0,
+            tx_ws: broadcast::channel(100).0,
+            config: NodeConfig {
+                iface: "eth0".to_string(),
+                network_p2p_port: 50000,
+                metrics_port: 9090,
+                rpc_port: 8080,
+                ws_port: 9092,
+            },
+            local_peer_id: "test_peer".to_string(),
+            public_key: "test_key".to_string(),
+            blocks_proposed: 0,
+            transactions_processed: 0,
+            hot_reload_manager: Arc::new(crate::ebpf::hot_reload::EbpfHotReloadManager::new("eth0".to_string())),
+            proposer_rotation_index: Arc::new(std::sync::Mutex::new(0u64)),
+            validator_peers: Arc::new(std::sync::Mutex::new(Vec::<String>::new())),
+            signing_key: Arc::new(std::sync::Mutex::new(None)),
+            verifying_key: Arc::new(ed25519_dalek::VerifyingKey::from_bytes(&[0u8; 32]).unwrap()),
+            fhe_consensus: Arc::new(std::sync::Mutex::new(FHEConsensus::new(FheEngine::new(), IdentTopic::new("test")))),
+        };
+
+        // Add some encrypted votes to DB
+        for i in 1..=5 {
+            let vote_key = format!("encrypted_vote:tx123:validator{}", i);
+            let _ = db.put(vote_key.as_bytes(), b"encrypted_vote_data");
+        }
+
+        // Check quorum with 10 validators (threshold = 7)
+        let (count, reached) = check_quorum_encrypted(&node_state, "tx123", 10).unwrap();
+        assert_eq!(count, 5);
+        assert!(!reached); // 5 < 7 (2/3 of 10)
+
+        // Add more votes to reach quorum
+        for i in 6..=8 {
+            let vote_key = format!("encrypted_vote:tx123:validator{}", i);
+            let _ = db.put(vote_key.as_bytes(), b"encrypted_vote_data");
+        }
+
+        let (count, reached) = check_quorum_encrypted(&node_state, "tx123", 10).unwrap();
+        assert_eq!(count, 8);
+        assert!(reached); // 8 >= 7 (2/3 of 10)
+
+        // Cleanup
+        let _ = std::fs::remove_dir_all(db_path);
     }
 }

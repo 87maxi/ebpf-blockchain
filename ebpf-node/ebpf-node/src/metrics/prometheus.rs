@@ -392,6 +392,51 @@ lazy_static! {
         &["node_id"]
     )
     .unwrap();
+
+    // =============================================================================
+    // FHE-RLWE METRICS - Fully Homomorphic Encryption Performance
+    // =============================================================================
+
+    pub static ref FHE_ENCRYPTED_MESSAGES_SENT: IntCounter = register_int_counter!(
+        "ebpf_node_fhe_encrypted_messages_sent_total",
+        "Total number of FHE-encrypted messages sent"
+    )
+    .unwrap();
+    pub static ref FHE_ENCRYPTED_MESSAGES_RECEIVED: IntCounter = register_int_counter!(
+        "ebpf_node_fhe_encrypted_messages_received_total",
+        "Total number of FHE-encrypted messages received"
+    )
+    .unwrap();
+    pub static ref FHE_ENCRYPTED_MESSAGES_REJECTED: IntCounter = register_int_counter!(
+        "ebpf_node_fhe_encrypted_messages_rejected_total",
+        "Total number of FHE-encrypted messages rejected (decryption/signature failures)"
+    )
+    .unwrap();
+    pub static ref FHE_ENCRYPTION_TIME_MS: HistogramVec = register_histogram_vec!(
+        "ebpf_node_fhe_encryption_time_ms",
+        "FHE encryption time in milliseconds",
+        &["operation_type"],
+        vec![1.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0]
+    )
+    .unwrap();
+    pub static ref FHE_DECRYPTION_TIME_MS: HistogramVec = register_histogram_vec!(
+        "ebpf_node_fhe_decryption_time_ms",
+        "FHE decryption time in milliseconds",
+        &["operation_type"],
+        vec![10.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0]
+    )
+    .unwrap();
+    pub static ref FHE_KEY_ROTATIONS: IntCounter = register_int_counter!(
+        "ebpf_node_fhe_key_rotations_total",
+        "Total number of FHE key rotations performed"
+    )
+    .unwrap();
+    pub static ref FHE_NOISE_BUDGET_LEVELS: GaugeVec = register_gauge_vec!(
+        "ebpf_node_fhe_noise_budget_level",
+        "Current FHE noise budget level (0-1)",
+        &["key_id"]
+    )
+    .unwrap();
 }
 
 /// Initialize all metrics
@@ -492,6 +537,17 @@ pub fn initialize_metrics() {
     // =============================================================================
     ECLIPSE_RISK_SCORE.with_label_values(&["default"]).set(0.0);
     PEER_IP_DIVERSITY.with_label_values(&["default"]).set(0.0);
+
+    // =============================================================================
+    // FHE-RLWE METRICS - Initialize FHE metrics
+    // =============================================================================
+    FHE_ENCRYPTED_MESSAGES_SENT.inc_by(0);
+    FHE_ENCRYPTED_MESSAGES_RECEIVED.inc_by(0);
+    FHE_ENCRYPTED_MESSAGES_REJECTED.inc_by(0);
+    FHE_ENCRYPTION_TIME_MS.with_label_values(&["vote"]).observe(0.0);
+    FHE_DECRYPTION_TIME_MS.with_label_values(&["vote"]).observe(0.0);
+    FHE_KEY_ROTATIONS.inc_by(0);
+    FHE_NOISE_BUDGET_LEVELS.with_label_values(&["default"]).set(1.0);
 }
 
 /// Gather all metrics for Prometheus export
