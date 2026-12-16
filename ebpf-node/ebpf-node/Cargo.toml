@@ -36,6 +36,8 @@ which = { version = "4.0" }
 sha2 = { workspace = true }
 ed25519-dalek = { workspace = true }
 hex = { workspace = true }
+# FHE dependencies for PoC
+rand = "0.8"
 
 [build-dependencies]
 cargo_metadata = { workspace = true }

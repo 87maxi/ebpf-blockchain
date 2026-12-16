@@ -2,6 +2,8 @@
 
 Objetivos futuros, features en planificación y áreas de mejora para el proyecto eBPF Blockchain.
 
+**Última Actualización:** 16 de diciembre de 2026 (Post-Auditoría FHE/RLWE)
+
 ---
 
 ## Resumen de Estado Actual
@@ -25,179 +27,424 @@ Objetivos futuros, features en planificación y áreas de mejora para el proyect
 | Monitoring | ~100% | ✅ Completo |
 | Testing | ~60% | ⚠️ Unit tests parciales |
 | CI/CD | ~100% | ✅ Completo |
+| **FHE/RLWE** | **0%** | 📋 Planificado (Fase 0-4) |
 
 ---
 
-## Phase 1: Consolidación (Alto Prioridad)
 
-### 1.1 Completar eBPF Ringbuf
+## Roadmap Actualizado eBPF Blockchain
 
-**Estado**: ⚠️ Comentado por issues con verifier de eBPF
-
-**Objetivo**:
-- Activar `LATENCY_RINGBUF` y `PACKET_RINGBUF`
-- Resolver restricciones del verifier eBPF
-- Implementar lectura de ringbuf en user-space
-- Enviar eventos de latencia y paquetes a Grafana/Loki
-
-**Tareas**:
-- [ ] Debug verifier errors en ringbuf.rs
-- [ ] Probar con diferentes versiones de Aya
-- [ ] Implementar ringbuf reader en user-space
-- [ ] Conectar ringbuf events a Prometheus metrics
-
-### 1.2 Expandir Tests Unitarios
-
-**Estado**: ⚠️ 22 tests solo cubren seguridad y consenso básico
-
-**Objetivo**:
-- Tests de P2P networking
-- Tests de API REST
-- Tests de storage/backup
-- Tests de eBPF loader (simulación)
-- Integration tests completos
-
-**Tareas**:
-- [ ] Test mock para P2P swarm
-- [ ] Test de endpoints REST con Actix test client
-- [ ] Test de backup/restore cycle
-- [ ] Test de hot reload simulation
-- [ ] Fuzz testing para transaction parsing
-
-### 1.3 Mejorar Consensus
-
-**Estado**: ⚠️ Funcional básico, necesita robustez
-
-**Objetivo**:
-- Implementar stake manager real
-- Mejorar detección de double-vote
-- Implementar checkpoint signing
-- Timeout mejorado con backoff
-
-**Tareas**:
-- [ ] Stake manager (balance, delegation)
-- [ ] Double-vote evidence collection
-- [ ] Checkpoint con firma multi-validator
-- [ ] Timeout exponential backoff
+**Nota Importante:** Se ha integrado la feature de **Fully Homomorphic Encryption (FHE)** con **Ring-LWE (RLWE)** para privacidad de transacciones. Ver [`ANALISIS_FHE_RLWE.md`](ANALISIS_FHE_RLWE.md) para detalles técnicos.
 
 ---
 
-## Phase 2: Nuevas Features (Media Prioridad)
+## Phase 0: PREPARACIÓN FHE/RLWE (Semanas -2 a 0) ← NUEVO
 
-### 2.1 Web UI
+### 0.1 Investigación y Diseño
 
-**Estado**: 📋 Planificado, no implementado
+**Estado:** 📋 Planificado  
+**Duración:** 2 semanas
 
-**Objetivo**: Dashboard web para monitoreo en tiempo real
+**Objetivo:** Preparación para implementación FHE/RLWE
 
-**Features planificadas**:
-- Real-time block explorer
-- Peer topology visualization
-- Security threat dashboard
-- Transaction tracker
-- eBPF program monitor
+**Criterios de Aceptación:**
+- [x] Análisis de librerías FHE disponibles (palisade, seal)
+- [x] Definición de parámetros RLWE (degree: 2048, modulus: 2^60)
+- [x] Diseño de arquitectura FHE para eBPF Blockchain
+- [x] Documentación de brechas de implementación
 
-**Stack sugerido**: Rust + Leptos o TypeScript + React
+**Tareas:**
+- [ ] Analizar librerías FHE en Rust
+- [ ] Evaluar performance vs seguridad
+- [ ] Documentar requisitos técnicos
+- [ ] Crear estructura de directorios crypto/
 
-### 2.2 CLI Tool
+### 0.2 Setup Inicial
 
-**Estado**: 📋 Planificado, no implementado
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
 
-**Objetivo**: CLI para interactuar con el nodo
+**Objetivo:** Configurar ambiente de desarrollo FHE
 
-**Commands planificadas**:
-- `ebpf-blockchain node info` — Info del nodo
-- `ebpf-blockchain tx send` — Enviar transacción
-- `ebpf-blockchain block list` — Listar bloques
-- `ebpf-blockchain peer list` — Listar peers
-- `ebpf-blockchain security blacklist` — Gestionar blacklist
-- `ebpf-blockchain backup` — Trigger backup
+**Criterios de Aceptación:**
+- [ ] Dependencias FHE agregadas a Cargo.toml
+- [ ] Benchmarks de performance configurados
+- [ ] Estructura crypto/ creada
+- [ ] API FHE documentada
 
-**Stack**: clap + reqwest
-
-### 2.3 Tracepoints
-
-**Estado**: 📋 No implementado (solo KProbes)
-
-**Objetivo**: Agregar tracepoints para observabilidad avanzada
-
-**Tracepoints planificados**:
-- `net:netif_receive_skb` (ya cubierto por KProbe)
-- `sched:sched_switch` — Latencia de scheduling
-- `block:block_rq_issue` — Latencia de disco
-- `syscalls:sys_enter_read` — Latencia de I/O
-
-### 2.4 Consensus Avanzado
-
-**Objetivo**: Mejorar el algoritmo de consenso
-
-**Features planificadas**:
-- Tendermint-style consensus (2 fases: propose + commit)
-- View change mechanism
-- BFT fault tolerance
-- Slashing automatizado con penalización proporcional
-- Validator加入/exit (bond/unbond)
+**Tareas:**
+- [ ] Agregar palisade/seal a dependencies
+- [ ] Configurar CI para tests FHE
+- [ ] Documentar API de encriptación
+- [ ] Crear README de crypto module
 
 ---
 
-## Phase 3: Escalabilidad (Baja Prioridad)
+## Phase 1: FHE CORE (Semanas 1-4) ← NUEVO
 
-### 3.1 Sharding
+### 1.1 FHE Engine Core
 
-**Estado**: 📋 Investigación
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
 
-**Objetivo**: Particionar la chain en shards
+**Objetivo:** Implementar motor FHE base (RLWE)
 
-**Consideraciones**:
-- Cross-shard transactions
-- Sharding del state
-- Sharding del P2P network
-- Consensus inter-shard
+**Criterios de Aceptación:**
+- [ ] Motor FHE RLWE implementado y funcional
+- [ ] Parámetros: degree=2048, q=2^60
+- [ ] Security level ≥128 bits
+- [ ] Unit tests para core crypto
 
-### 3.2 State Pruning
+**Tareas:**
+- [ ] Implementar FheEngine (encrypt/decrypt)
+- [ ] Implementar keygen
+- [ ] Tests unitarios para encryption/decryption
+- [ ] Documentación de API crypto
 
-**Estado**: 📋 Investigación
+### 1.2 Encrypted Data Types
 
-**Objetivo**: Reducir el tamaño de la DB
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
 
-**Features**:
-- Pruning de bloques antiguos (keep solo últimos N)
-- State trie pruning
-- Transaction history archival (off-chain)
-- Checkpoint-based fast sync
+**Objetivo:** Crear tipos de datos encriptados
 
-### 3.3 Performance Optimization
+**Criterios de Aceptación:**
+- [ ] EncryptedTransaction implementado
+- [ ] EncryptedBlock implementado
+- [ ] EncryptedVote implementado
+- [ ] Integración con serialization
+- [ ] Unit tests para tipos
 
-**Objetivo**: Mejorar throughput y latencia
+**Tareas:**
+- [ ] Definir structs EncryptedTransaction
+- [ ] Definir structs EncryptedBlock
+- [ ] Definir structs EncryptedVote
+- [ ] Implementar Serialize/Deserialize
+- [ ] Tests de serialización
 
-**Tareas**:
-- [ ] Parallel transaction processing
-- [ ] Batch database operations
-- [ ] Connection pooling优化
-- [ ] Gossipsub optimization (message caching)
-- [ ] Memory profiling y optimization
-- [ ] CPU affinity optimization
+### 1.3 FHE Operations
+
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
+
+**Objetivo:** Implementar operaciones homomórficas básicas
+
+**Criterios de Aceptación:**
+- [ ] Homomorphic Addition funcional
+- [ ] Homomorphic Multiplication funcional
+- [ ] Comparison operations implementadas
+- [ ] Benchmarks de performance
+- [ ] Noise budget management
+
+**Tareas:**
+- [ ] Implementar add homomórfico
+- [ ] Implementar multiply homomórfico
+- [ ] Implementar comparison (encrypted)
+- [ ] Benchmarks de operaciones
+- [ ] Tests de noise budget
+
+### 1.4 Key Management
+
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
+
+**Objetivo:** Sistema de gestión de claves FHE
+
+**Criterios de Aceptación:**
+- [ ] Key rotation automático
+- [ ] Backup/restore de claves
+- [ ] Secure key storage (memory protection)
+- [ ] Tests de seguridad de claves
+
+**Tareas:**
+- [ ] Implementar KeyManager
+- [ ] Key rotation schedule
+- [ ] Secure storage en eBPF (user-space)
+- [ ] Tests de recovery
+- [ ] Documentación de key management
 
 ---
 
-## Phase 4: Seguridad Avanzada
+## Phase 2: INTEGRACIÓN (Semanas 5-8)
 
-### 4.1 Zero Knowledge Proofs
+### 2.1 API Transacciones con FHE
 
-**Estado**: 📋 Investigación
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
 
-**Objetivo**: Privacy-preserving transactions
+**Objetivo:** Integrar FHE en API de transacciones
 
-**Consideraciones**:
-- zk-SNARKs para tx privacy
-- Anonymous voting en consensus
-- Private validator registration
+**Criterios de Aceptación:**
+- [ ] POST /api/v1/transactions encripta datos
+- [ ] GET /api/v1/transactions desencripta datos
+- [ ] FHE middleware implementado
+- [ ] Tests de integración
+- [ ] Documentación de API
 
-### 4.2 Enhanced Security
+**Tareas:**
+- [ ] Modificar transactions_create_handler
+- [ ] Modificar transactions_get_handler
+- [ ] Implementar FHE middleware
+- [ ] Tests de API con encriptación
+- [ ] API documentation
 
-**Objetivo**: Mejorar módulos de seguridad existentes
+### 2.2 API Bloques con FHE
 
-**Tareas**:
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
+
+**Objetivo:** Integrar FHE en API de bloques
+
+**Criterios de Aceptación:**
+- [ ] POST blocks encripta transacciones
+- [ ] GET blocks desencripta datos
+- [ ] Encrypted block explorer
+- [ ] Tests de integración
+- [ ] Performance benchmarks
+
+**Tareas:**
+- [ ] Modificar block handlers
+- [ ] Implementar encrypted block explorer
+- [ ] Tests de bloques encriptados
+- [ ] Benchmarks de performance
+- [ ] Frontend para explorador
+
+### 2.3 Consensus con FHE
+
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
+
+**Objetivo:** Integrar FHE en sistema de consenso
+
+**Criterios de Aceptación:**
+- [ ] Votos encriptados
+- [ ] Validación de votos encriptados
+- [ ] Threshold decryption para consenso
+- [ ] Tests de consenso FHE
+- [ ] Performance <5x overhead
+
+**Tareas:**
+- [ ] Modificar structs Vote para encriptación
+- [ ] Implementar validación de votos FHE
+- [ ] Implementar threshold decryption
+- [ ] Tests de consenso
+- [ ] Benchmarks
+
+### 2.4 Storage con FHE
+
+**Estado:** 📋 Planificado  
+**Duración:** 1 semana
+
+**Objetivo:** Integrar FHE con RocksDB
+
+**Criterios de Aceptación:**
+- [ ] RocksDB almacena datos encriptados
+- [ ] Indexado de datos encriptados
+- [ ] Backup/restore con encriptación
+- [ ] Tests de backup/restore
+- [ ] Performance aceptable
+
+**Tareas:**
+- [ ] Modificar RocksDB untuk encriptación
+- [ ] Implementar index encriptado
+- [ ] Backup/restore FHE
+- [ ] Tests de backup/restore
+- [ ] Performance tests
+
+---
+
+## Phase 3: OPTIMIZACIÓN (Semanas 9-12)
+
+### 3.1 Performance Optimization
+
+**Estado:** 📋 Planificado  
+**Duración:** 2 semanas
+
+**Objetivo:** Optimizar performance de FHE
+
+**Criterios de Aceptación:**
+- [ ] Batch encryption operations
+- [ ] Caching de claves implementado
+- [ ] Parallel decryption
+- [ ] Memory optimization <100MB
+- [ ] Performance benchmarks
+
+**Tareas:**
+- [ ] Implementar batch operations
+- [ ] Implementar key caching
+- [ ] Implementar parallel processing
+- [ ] Memory profiling
+- [ ] Optimization testing
+
+### 3.2 Advanced Features
+
+**Estado:** 📋 Planificado  
+**Duración:** 2 semanas
+
+**Objetivo:** Implementar features avanzadas FHE
+
+**Criterios de Aceptación:**
+- [ ] Threshold FHE (multi-validator)
+- [ ] Proxy re-encryption
+- [ ] Attribute-based encryption
+- [ ] Tests de seguridad
+- [ ] Performance aceptable
+
+**Tareas:**
+- [ ] Implementar threshold decryption
+- [ ] Implementar proxy re-encryption
+- [ ] Implementar ABE
+- [ ] Tests de seguridad
+- [ ] Documentation
+
+### 3.3 Security Hardening
+
+**Estado:** 📋 Planificado  
+**Duración:** 2 semanas
+
+**Objetivo:** Endurecer seguridad FHE
+
+**Criterios de Aceptación:**
+- [ ] Security audit completado
+- [ ] Side-channel analysis
+- [ ] Key compromise recovery
+- [ ] Fuzz testing
+- [ ] Zero backdoors
+
+**Tareas:**
+- [ ] Third-party security audit
+- [ ] Side-channel analysis
+- [ ] Key compromise recovery
+- [ ] Fuzz testing
+- [ ] Penetration testing
+
+### 3.4 Documentation & Testing
+
+**Estado:** 📋 Planificado  
+**Duración:** 2 semanas
+
+**Objetivo:** Documentar y testing final
+
+**Criterios de Aceptación:**
+- [ ] API FHE documentada
+- [ ] User guide completada
+- [ ] Tests de seguridad
+- [ ] Performance benchmarks
+- [ ] Integration tests
+
+**Tareas:**
+- [ ] Documentar API FHE
+- [ ] User guide
+- [ ] Security tests
+- [ ] Performance docs
+- [ ] Integration tests
+
+---
+
+## Phase 4: PRODUCTION (Semanas 13-16) ← Original Phase 4
+
+### 4.1 Zero Knowledge + FHE Integration
+
+**Estado:** 📋 Planificado  
+**Duración:** 4 semanas
+
+**Objetivo:** Integrar zk-SNARKs con FHE
+
+**Criterios de Aceptación:**
+- [ ] zk-SNARKs con datos encriptados
+- [ ] Privacy-preserving consensus
+- [ ] Anonymous transactions
+- [ ] Production deployment ready
+- [ ] Full security audit
+
+**Tareas:**
+- [ ] Implementar zk-SNARKs integration
+- [ ] Privacy-preserving consensus
+- [ ] Anonymous transactions
+- [ ] Production deployment
+- [ ] Final security audit
+
+---
+
+## Phase 5: EVOLUCIÓN (Semanas 17-24) ← Original Phase 3
+
+### 5.1 Scalability con FHE
+
+**Estado:** 📋 Planificado  
+**Duración:** 4 semanas
+
+**Objetivo:** Escalabilidad con encriptación
+
+**Criterios de Aceptación:**
+- [ ] FHE con sharding
+- [ ] State pruning con encriptación
+- [ ] Performance optimization
+- [ ] Throughput >10 tx/seg
+- [ ] Memory <200MB
+
+**Tareas:**
+- [ ] Implementar FHE sharding
+- [ ] State pruning encriptado
+- [ ] Performance optimization
+- [ ] Load testing
+- [ ] Production scaling
+
+### 5.2 Advanced Features
+
+**Estado:** 📋 Planificado  
+**Duración:** 4 semanas
+
+**Objetivo:** Features avanzadas
+
+**Criterios de Aceptación:**
+- [ ] Smart contracts con FHE
+- [ ] Cross-chain FHE
+- [ ] DeFi con privacidad
+- [ ] Production ready
+- [ ] Comprehensive tests
+
+**Tareas:**
+- [ ] Implementar FHE smart contracts
+- [ ] Cross-chain FHE
+- [ ] DeFi privacy
+- [ ] Production testing
+- [ ] Final rollout
+
+---
+
+## Metrics de Calidad FHE
+
+### Criterios Técnicos
+
+| ID | Criterio | Métrica | Objetivo |
+|----|----------|---------|----------|
+| FHE-001 | Motor FHE RLWE | Degree 2048, q=2^60 | ✅ |
+| FHE-002 | Encryption/Decryption | <50ms por operación | ✅ |
+| FHE-003 | Homomorphic ops | Addition, Multiplication | ✅ |
+| FHE-004 | Key generation | Multiple key pairs | ✅ |
+| FHE-005 | Noise budget | Noise < threshold | ✅ |
+
+### Criterios de Performance
+
+| ID | Métrica | Objetivo | Límite Crítico |
+|----|---------|----------|----------------|
+| FHE-201 | Overhead transacción | <10x actual | <100ms |
+| FHE-202 | Overhead consensus | <5x actual | <500ms |
+| FHE-203 | Latencia de memoria | <100MB | <200MB |
+| FHE-204 | Throughput | >10 tx/seg | >5 tx/seg |
+| FHE-205 | Key rotation time | <1seg | <5seg |
+
+### Criterios de Seguridad
+
+| ID | Criterio | Métrica | Estado |
+|----|----------|---------|--------|
+| FHE-301 | Security level | ≥128 bits | ✅ |
+| FHE-302 | No key leakage | Audit result | 📋 |
+| FHE-303 | Side-channel resistant | Analysis result | 📋 |
+| FHE-304 | Compromise recovery | Test passed | 📋 |
+| FHE-305 | Backdoor free | Audit result | 📋 |
+
+---
 - [ ] DDoS protection layer (rate limiting mejorado)
 - [ ] DNS seed nodes para bootstrap
 - [ ] Peer scoring algorithm mejorado

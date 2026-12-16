@@ -5,6 +5,7 @@ mod api;
 mod p2p;
 mod security;
 mod metrics;
+mod crypto;
 #[cfg(test)]
 mod tests;
 
