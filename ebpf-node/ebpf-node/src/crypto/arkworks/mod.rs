@@ -80,6 +80,32 @@ pub use curve::{
 };
 
 // =============================================================================
+// Polynomial Exports (Phase 3)
+// =============================================================================
+
+// KZG commitments
+pub use poly::{
+    PolyCommitment,
+    KZGParams,
+    PolyCommitError,
+};
+
+// FRI commitments
+pub use poly::{
+    FriCommitment,
+    FriConfig,
+    FriProof,
+};
+
+// Polynomial operations
+pub use poly::{
+    EvaluationDomainOps,
+    PolyBatchOperations,
+    PolyArithmetic,
+    SparsePolynomial,
+};
+
+// =============================================================================
 // Tipos Convenience
 // =============================================================================
 
