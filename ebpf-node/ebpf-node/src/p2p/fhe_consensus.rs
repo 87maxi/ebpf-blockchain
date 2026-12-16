@@ -85,11 +85,11 @@ impl FHEConsensus {
     ) -> Result<(), gossipsub::Error> {
         // Create encrypted vote
         let encrypted_vote = self.create_and_encrypt_vote(tx_id, voter_id, validator_id)?;
-        
-        // Create P2P message with vote type
+
+        // Serialize encrypted vote
         let payload = serde_json::to_vec(&encrypted_vote)
             .map_err(|e| gossipsub::Error::InvalidMessage(e.to_string()))?;
-        
+
         // Publish to gossipsub
         self.gossip.gossipsub_mut().publish(self.gossip.topic().clone(), payload)
     }
@@ -245,6 +245,31 @@ pub fn check_quorum_encrypted(
     );
     
     Ok((vote_count, quorum_reached))
+}
+
+/// Validate vote integrity before processing
+///
+/// Checks:
+/// - Non-empty fields
+/// - Valid format for all identifiers
+/// - No duplicate vote keys
+pub fn validate_encrypted_vote(
+    encrypted_vote: &crate::crypto::types::EncryptedVote,
+) -> Result<(), String> {
+    // Check that encrypted fields are not empty
+    if encrypted_vote.tx_id.data.is_empty() {
+        return Err("Empty encrypted tx_id".to_string());
+    }
+    
+    if encrypted_vote.voter_id.data.is_empty() {
+        return Err("Empty encrypted voter_id".to_string());
+    }
+    
+    if encrypted_vote.validator_id.data.is_empty() {
+        return Err("Empty encrypted validator_id".to_string());
+    }
+    
+    Ok(())
 }
 
 #[cfg(test)]

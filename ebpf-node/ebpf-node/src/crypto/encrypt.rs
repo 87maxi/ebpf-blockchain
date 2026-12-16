@@ -3,7 +3,9 @@
 //! Provides encryption utilities for FHE operations
 
 use crate::crypto::fhe::{FheEngine, FheError};
-use crate::crypto::types::{EncryptedP2PMessage, EncryptedVote, EncryptedString, EncryptedPayload, EncryptedUint64};
+use crate::crypto::types::{EncryptedP2PMessage, EncryptedVote, EncryptedString, EncryptedPayload, EncryptedUint64, EncryptedSignature};
+use crate::p2p::gossip::P2PMessage;
+use crate::config::node::Vote;
 use serde::{Serialize, Deserialize};
 
 /// FHE Encryptor
@@ -84,43 +86,26 @@ impl FheEncryptor {
     }
 }
 
-// Simple P2P message structure for PoC
-#[derive(Clone, Serialize, Deserialize)]
-pub struct P2PMessage {
-    pub message_type: u8,
-    pub type_str: String,
-    pub data: Vec<u8>,
-}
-
-impl P2PMessage {
-    pub fn new(message_type: u8, type_str: String, data: Vec<u8>) -> Self {
-        Self {
-            message_type,
-            type_str,
-            data,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+    use crate::p2p::gossip::P2PMessage;
+
     #[test]
     fn test_encryptor_creation() {
         let engine = FheEngine::new();
         let encryptor = FheEncryptor::new(engine);
         assert!(encryptor.engine.parameters().degree == 1024);
     }
-    
+
     #[test]
     fn test_encrypt_p2p_message() {
         let engine = FheEngine::new();
         let encryptor = FheEncryptor::new(engine);
-        
+
         let message = P2PMessage::new(1, "test".to_string(), vec![1, 2, 3]);
         let result = encryptor.encrypt_p2p_message(&message, 42);
-        
+
         assert!(result.is_ok());
         let encrypted = result.unwrap();
         assert_eq!(encrypted.sender_nonce, 42);

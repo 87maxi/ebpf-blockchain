@@ -221,7 +221,7 @@ impl Default for FheEngine {
 fn generate_mock_secret_key(degree: usize) -> Vec<u8> {
     // In production: would generate actual RLWE secret polynomial
     let size = degree * 8; // 8 bytes per coefficient
-    (0..size).map(|_| (random_byte()).to_u8()).collect()
+    (0..size).map(|_| random_byte()).collect()
 }
 
 /// Generate mock public key for PoC
@@ -229,7 +229,7 @@ fn generate_mock_public_key(secret: &[u8], degree: usize) -> Vec<u8> {
     // In production: would compute public key from secret
     let mut public = Vec::with_capacity(degree * 8);
     for (i, &byte) in secret.iter().enumerate() {
-        public.push((byte.wrapping_add(i as u8)).to_u8());
+        public.push(byte.wrapping_add(i as u8));
     }
     public
 }
@@ -238,12 +238,12 @@ fn generate_mock_public_key(secret: &[u8], degree: usize) -> Vec<u8> {
 fn simulate_rlwe_encrypt(plaintext: &[u8], public_key: &[u8]) -> Vec<u8> {
     // In production: would perform actual polynomial encryption
     let mut result = Vec::with_capacity(plaintext.len());
-    
+
     for (i, &byte) in plaintext.iter().enumerate() {
-        let encrypted = byte.wrapping_xor((public_key[i % public_key.len()]).to_u8());
+        let encrypted = byte.wrapping_xor(public_key[i % public_key.len()]);
         result.push(encrypted);
     }
-    
+
     result
 }
 
@@ -251,12 +251,12 @@ fn simulate_rlwe_encrypt(plaintext: &[u8], public_key: &[u8]) -> Vec<u8> {
 fn simulate_rlwe_decrypt(ciphertext: &[u8], secret_key: &[u8]) -> Vec<u8> {
     // In production: would perform actual polynomial decryption
     let mut result = Vec::with_capacity(ciphertext.len());
-    
+
     for (i, &byte) in ciphertext.iter().enumerate() {
-        let decrypted = byte.wrapping_xor((secret_key[i % secret_key.len()]).to_u8());
+        let decrypted = byte.wrapping_xor(secret_key[i % secret_key.len()]);
         result.push(decrypted);
     }
-    
+
     result
 }
 
@@ -314,16 +314,6 @@ impl std::error::Error for FheError {}
 fn random_byte() -> u8 {
     // In production: would use secure random number generator
     thread_rng().gen::<u8>()
-}
-
-trait ToU8 {
-    fn to_u8(&self) -> u8;
-}
-
-impl ToU8 for u8 {
-    fn to_u8(&self) -> u8 {
-        *self
-    }
 }
 
 #[cfg(test)]
@@ -489,5 +479,21 @@ mod tests {
         
         // Cannot operate with high noise (exceeds budget)
         assert!(!engine.can_operate(100));
+    }
+
+    #[test]
+    fn test_fhe_parameters_custom() {
+        let params = FheParameters {
+            degree: 2048,
+            modulus_bits: 60,
+            noise_std: 4.0,
+            security_bits: 128,
+        };
+        
+        let engine = FheEngine::with_params(params);
+        let retrieved = engine.parameters();
+        assert_eq!(retrieved.degree, 2048);
+        assert_eq!(retrieved.modulus_bits, 60);
+        assert_eq!(retrieved.security_bits, 128);
     }
 }
