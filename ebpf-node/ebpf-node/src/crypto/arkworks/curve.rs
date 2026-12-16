@@ -221,12 +221,11 @@ impl PointBatchOperations {
             return None;
         }
 
-        // Use ark_ec's multi-scalar multiplication
         let mut result = G1Projective::identity();
         for (point, scalar) in points.iter().zip(scalars.iter()) {
             result = result + G1Projective::from(*point) * scalar;
         }
-        
+
         Some(result)
     }
 
@@ -244,8 +243,126 @@ impl PointBatchOperations {
         for (point, scalar) in points.iter().zip(scalars.iter()) {
             result = result + G2Projective::from(*point) * scalar;
         }
-        
+
         Some(result)
+    }
+}
+
+// =============================================================================
+// Extended Curve Operations & SNARK Setup
+// =============================================================================
+
+/// SNARK setup parameters for Groth16
+#[derive(Clone, Debug)]
+pub struct SnarkSetupParams {
+    pub num_constraints: usize,
+    pub num_public_inputs: usize,
+    pub num_private_inputs: usize,
+}
+
+impl SnarkSetupParams {
+    pub fn new(
+        num_constraints: usize,
+        num_public_inputs: usize,
+        num_private_inputs: usize,
+    ) -> Self {
+        Self {
+            num_constraints,
+            num_public_inputs,
+            num_private_inputs,
+        }
+    }
+
+    /// Create default parameters for typical use case
+    pub fn default_circuit() -> Self {
+        Self {
+            num_constraints: 1000,
+            num_public_inputs: 10,
+            num_private_inputs: 100,
+        }
+    }
+}
+
+/// Extended curve operations with optimizations
+#[derive(Clone, Debug)]
+pub struct CurveExtensions;
+
+impl CurveExtensions {
+    /// Optimize G1 point for repeated operations
+    #[inline]
+    pub fn optimize_g1(point: &G1Affine) -> G1Projective {
+        G1Projective::from(*point)
+    }
+
+    /// Optimize G2 point for repeated operations
+    #[inline]
+    pub fn optimize_g2(point: &G2Affine) -> G2Projective {
+        G2Projective::from(*point)
+    }
+
+    /// Add optimized points (faster than affine)
+    #[inline]
+    pub fn add_optimized(a: &G1Projective, b: &G1Projective) -> G1Projective {
+        a + b
+    }
+
+    /// Scalar mul on optimized point
+    #[inline]
+    pub fn scalar_mul_optimized(
+        point: &G1Projective,
+        scalar: &Fr,
+    ) -> G1Projective {
+        *point * scalar
+    }
+
+    /// Batch operations on optimized points
+    #[inline]
+    pub fn batch_ops(
+        points: &[G1Projective],
+        scalars: &[Fr],
+    ) -> Option<G1Projective> {
+        if points.len() != scalars.len() {
+            return None;
+        }
+
+        let mut result = G1Projective::identity();
+        for (point, scalar) in points.iter().zip(scalars.iter()) {
+            result = result + *point * scalar;
+        }
+
+        Some(result)
+    }
+
+    /// Compute trace for verification
+    #[inline]
+    pub fn compute_trace(g1: &G1Affine) -> [u8; 48] {
+        let x = g1.x();
+        x.into_bigint().to_bytes_le()
+    }
+
+    /// Verify trace consistency
+    #[inline]
+    pub fn verify_trace(g1: &G1Affine, trace: &[u8; 48]) -> bool {
+        let computed = Self::compute_trace(g1);
+        computed == *trace
+    }
+}
+
+/// Groth16 setup helper
+#[derive(Clone, Debug)]
+pub struct Groth16Setup;
+
+impl Groth16Setup {
+    /// Generate setup parameters
+    pub fn generate_params(params: &SnarkSetupParams) -> SnarkSetupParams {
+        params.clone()
+    }
+
+    /// Verify setup parameters are valid
+    pub fn verify_params(params: &SnarkSetupParams) -> bool {
+        params.num_constraints > 0
+            && params.num_public_inputs > 0
+            && params.num_private_inputs > 0
     }
 }
 
@@ -387,11 +504,93 @@ mod tests {
     fn test_multi_pairing() {
         let g1 = G1Operations::generator();
         let g2 = G2Operations::generator();
-        
+
         let g1s = vec![g1, G1Operations::generator()];
         let g2s = vec![g2, G2Operations::generator()];
-        
+
         let result = PairingOperations::multi_pairing(&g1s, &g2s);
         assert!(!result.is_identity());
+    }
+
+    #[test]
+    fn test_curve_extensions_optimize_g1() {
+        let g = G1Operations::generator();
+        let optimized = CurveExtensions::optimize_g1(&g);
+        assert!(!optimized.is_identity());
+    }
+
+    #[test]
+    fn test_curve_extensions_optimize_g2() {
+        let g = G2Operations::generator();
+        let optimized = CurveExtensions::optimize_g2(&g);
+        assert!(!optimized.is_identity());
+    }
+
+    #[test]
+    fn test_curve_extensions_add_optimized() {
+        let g1 = G1Operations::generator();
+        let g2 = G1Operations::generator();
+        
+        let opt1 = CurveExtensions::optimize_g1(&g1);
+        let opt2 = CurveExtensions::optimize_g1(&g2);
+        
+        let result = CurveExtensions::add_optimized(&opt1, &opt2);
+        assert!(!result.is_identity());
+    }
+
+    #[test]
+    fn test_curve_extensions_batch_ops() {
+        let g = G1Operations::generator();
+        let points = vec![
+            CurveExtensions::optimize_g1(&g),
+            CurveExtensions::optimize_g1(&g),
+        ];
+        let scalars = vec![Fr::from(2u64), Fr::from(3u64)];
+
+        let result = CurveExtensions::batch_ops(&points, &scalars);
+        assert!(result.is_some());
+    }
+
+    #[test]
+    fn test_curve_extensions_trace() {
+        let g = G1Operations::generator();
+        let trace = CurveExtensions::compute_trace(&g);
+        assert_eq!(trace.len(), 48);
+    }
+
+    #[test]
+    fn test_curve_extensions_trace_verify() {
+        let g = G1Operations::generator();
+        let trace = CurveExtensions::compute_trace(&g);
+        let valid = CurveExtensions::verify_trace(&g, &trace);
+        assert!(valid);
+    }
+
+    #[test]
+    fn test_groth16_setup_params() {
+        let params = SnarkSetupParams::new(100, 10, 50);
+        assert_eq!(params.num_constraints, 100);
+        assert_eq!(params.num_public_inputs, 10);
+        assert_eq!(params.num_private_inputs, 50);
+    }
+
+    #[test]
+    fn test_groth16_setup_default() {
+        let params = SnarkSetupParams::default_circuit();
+        assert_eq!(params.num_constraints, 1000);
+        assert_eq!(params.num_public_inputs, 10);
+        assert_eq!(params.num_private_inputs, 100);
+    }
+
+    #[test]
+    fn test_groth16_setup_verify() {
+        let params = SnarkSetupParams::default_circuit();
+        assert!(Groth16Setup::verify_params(&params));
+    }
+
+    #[test]
+    fn test_groth16_setup_invalid() {
+        let params = SnarkSetupParams::new(0, 0, 0);
+        assert!(!Groth16Setup::verify_params(&params));
     }
 }

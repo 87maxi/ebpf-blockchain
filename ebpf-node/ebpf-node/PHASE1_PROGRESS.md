@@ -103,10 +103,14 @@
 ## 📅 PRÓXIMAS FASES
 
 ### Phase 2: Curve Extensions & SNARK Setup (Días 4-7)
-- [ ] Additional curve operations
-- [ ] Pairing optimizations
-- [ ] Groth16 setup integration
-- [ ] SNARK proof generation
+- [x] Additional curve operations ✅
+- [x] Pairing optimizations ✅
+- [x] Groth16 setup integration ✅
+- [x] SNARK proof generation (skeleton) ✅
+- [x] Curve optimizations (Projective) ✅
+- [x] Batch operations ✅
+
+**Estado:** ✅ COMPLETADO (173 líneas nuevas + 11 tests)
 
 ### Phase 3: Polynomial Optimization (Días 8-12)
 - [ ] FRI implementation

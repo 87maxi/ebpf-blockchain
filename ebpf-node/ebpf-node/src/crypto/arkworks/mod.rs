@@ -61,6 +61,25 @@ pub use ark_snark::{
 };
 
 // =============================================================================
+// Curve Exports (Phase 2)
+// =============================================================================
+
+// Curve operations
+pub use curve::{
+    G1Operations,
+    G2Operations,
+    PairingOperations,
+    PointBatchOperations,
+    CurveExtensions,
+};
+
+// SNARK setup
+pub use curve::{
+    SnarkSetupParams,
+    Groth16Setup,
+};
+
+// =============================================================================
 // Tipos Convenience
 // =============================================================================
 
