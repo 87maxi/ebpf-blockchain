@@ -9,7 +9,8 @@
 //! - Timing attack resistance
 //! - Memory sanitization
 
-use rand::{RngCore, CryptoRng};
+use rand::rngs::OsRng; // Use OS RNG for cryptographic security (not ThreadRng)
+use rand::{CryptoRng, RngCore};
 use std::time::{Duration, Instant};
 
 /// Security parameters for FHE
@@ -49,26 +50,22 @@ pub enum TimingProtection {
 }
 
 /// Secure random number generator wrapper
-pub struct SecureRng {
-    rng: rand::rngs::ThreadRng,
-}
+pub struct SecureRng;
 
 impl SecureRng {
-    /// Create new secure RNG
+    /// Create new secure RNG using OS entropy
     pub fn new() -> Self {
-        Self {
-            rng: rand::thread_rng(),
-        }
+        Self
     }
 
-    /// Generate random bytes
+    /// Generate random bytes using secure OS RNG
     pub fn generate_bytes(&mut self, buffer: &mut [u8]) {
-        self.rng.fill_bytes(buffer);
+        OsRng.fill_bytes(buffer);
     }
 
-    /// Generate random u64
+    /// Generate random u64 using secure OS RNG
     pub fn generate_u64(&mut self) -> u64 {
-        self.rng.gen()
+        OsRng.gen()
     }
 }
 
@@ -211,7 +208,7 @@ impl SecurityAuditor {
         if self.timing_anomalies > 5 {
             return false;
         }
-        
+
         true
     }
 }
@@ -314,7 +311,7 @@ mod tests {
         let mut rng = SecureRng::new();
         let mut buffer = [0u8; 32];
         rng.generate_bytes(&mut buffer);
-        
+
         // Verify buffer is filled
         assert!(!buffer.iter().all(|&x| x == 0));
     }
@@ -323,9 +320,9 @@ mod tests {
     fn test_operation_timer() {
         let mut timer = OperationTimer::new();
         timer.start();
-        
+
         std::thread::sleep(Duration::from_millis(10));
-        
+
         let elapsed = timer.end();
         assert!(elapsed >= Duration::from_millis(10));
     }
@@ -335,7 +332,7 @@ mod tests {
         let a = vec![1u8, 2, 3, 4];
         let b = vec![1u8, 2, 3, 4];
         let c = vec![1u8, 2, 3, 5];
-        
+
         assert!(constant_time_compare(&a, &b));
         assert!(!constant_time_compare(&a, &c));
     }
@@ -343,19 +340,19 @@ mod tests {
     #[test]
     fn test_security_auditor() {
         let mut auditor = SecurityAuditor::new();
-        
+
         // Record operations
         for _ in 0..100 {
             auditor.record_operation();
         }
-        
+
         assert_eq!(auditor.total_operations, 100);
         assert_eq!(auditor.operations_since_rotation, 100);
-        
+
         // Check rotation needed
         assert!(!auditor.needs_rotation(1000));
         assert!(auditor.needs_rotation(50));
-        
+
         // Get statistics
         let stats = auditor.get_statistics();
         assert_eq!(stats.total_operations, 100);
@@ -364,11 +361,11 @@ mod tests {
     #[test]
     fn test_security_auditor_anomalies() {
         let mut auditor = SecurityAuditor::new();
-        
+
         auditor.record_leakage_attempt();
         auditor.record_leakage_attempt();
         auditor.record_timing_anomaly();
-        
+
         let stats = auditor.get_statistics();
         assert_eq!(stats.leakage_attempts, 2);
         assert_eq!(stats.timing_anomalies, 1);
@@ -382,7 +379,7 @@ mod tests {
             noise_safety_margin: 0.2,
             timing_protection: TimingProtection::Standard,
         };
-        
+
         assert!(validate_security_params(&params).is_ok());
     }
 
@@ -394,7 +391,7 @@ mod tests {
             noise_safety_margin: 0.2,
             timing_protection: TimingProtection::Standard,
         };
-        
+
         assert!(validate_security_params(&params).is_err());
     }
 
@@ -402,7 +399,7 @@ mod tests {
     fn test_secure_zero_memory() {
         let mut buffer = [42u8; 32];
         secure_zero_memory(&mut buffer);
-        
+
         assert!(buffer.iter().all(|&x| x == 0));
     }
 
@@ -418,10 +415,10 @@ mod tests {
     fn test_security_compliance() {
         let mut auditor = SecurityAuditor::new();
         let params = SecurityParameters::default();
-        
+
         // Compliant state
         assert!(auditor.is_security_compliant(&params));
-        
+
         // Non-compliant: too many leakage attempts
         for _ in 0..15 {
             auditor.record_leakage_attempt();

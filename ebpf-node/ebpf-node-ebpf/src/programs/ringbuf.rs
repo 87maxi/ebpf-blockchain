@@ -2,10 +2,7 @@
 //! This module provides a way to efficiently send data from eBPF programs to user-space
 //! using the modern Ringbuf mechanism instead of bpf_trace_printk
 
-use aya_ebpf::{
-    maps::RingBuf,
-    programs::ProbeContext,
-};
+use aya_ebpf::maps::RingBuf;
 
 // Define the structure for latency events
 #[repr(C)]

@@ -6,8 +6,11 @@ use rocksdb::DB;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
-use crate::security::{eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection, sybil::SybilProtection};
-use crate::crypto::{FheEngine, FHEConsensus};
+use crate::crypto::{FHEConsensus, FheEngine};
+use crate::security::{
+    eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection,
+    sybil::SybilProtection,
+};
 
 // Import Digest trait for SHA-256 hashing
 use sha2::Digest;
@@ -41,7 +44,7 @@ impl Vote {
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_string(self).unwrap_or_default().into_bytes()
     }
-    
+
     /// Create a new vote
     pub fn new(tx_id: String, voter_id: String, validator_id: String) -> Self {
         Self {
@@ -81,21 +84,21 @@ impl<'de> Deserialize<'de> for SignedVote {
     {
         use serde::de::{self, MapAccess};
         struct SignedVoteVisitor;
-        
+
         impl<'de> serde::de::Visitor<'de> for SignedVoteVisitor {
             type Value = SignedVote;
-            
+
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
                 formatter.write_str("struct SignedVote")
             }
-            
+
             fn visit_map<V>(self, mut map: V) -> Result<SignedVote, V::Error>
             where
                 V: MapAccess<'de>,
             {
                 let mut vote: Option<Vote> = None;
                 let mut signature_bytes: Option<Vec<u8>> = None;
-                
+
                 while let Some(key) = map.next_key::<String>()? {
                     match key.as_str() {
                         "vote" => {
@@ -115,16 +118,17 @@ impl<'de> Deserialize<'de> for SignedVote {
                         }
                     }
                 }
-                
+
                 let vote = vote.ok_or_else(|| serde::de::Error::missing_field("vote"))?;
-                let signature_bytes = signature_bytes.ok_or_else(|| serde::de::Error::missing_field("signature"))?;
-                let signature = Signature::from_slice(&signature_bytes)
-                    .map_err(serde::de::Error::custom)?;
-                
+                let signature_bytes =
+                    signature_bytes.ok_or_else(|| serde::de::Error::missing_field("signature"))?;
+                let signature =
+                    Signature::from_slice(&signature_bytes).map_err(serde::de::Error::custom)?;
+
                 Ok(SignedVote { vote, signature })
             }
         }
-        
+
         deserializer.deserialize_struct("SignedVote", &["vote", "signature"], SignedVoteVisitor)
     }
 }
@@ -155,7 +159,7 @@ impl Transaction {
             timestamp: Self::current_timestamp(),
         }
     }
-    
+
     /// Get current Unix timestamp in seconds
     fn current_timestamp() -> u64 {
         std::time::SystemTime::now()
@@ -163,7 +167,7 @@ impl Transaction {
             .map(|d| d.as_secs())
             .unwrap_or_else(|_| 0)
     }
-    
+
     /// Validate timestamp is within acceptable window
     pub fn is_timestamp_valid(&self) -> bool {
         let now = Self::current_timestamp();
@@ -248,16 +252,26 @@ pub struct Block {
 }
 
 impl Block {
+    /// Compute SHA-256 hash of block - Cryptographic hash for security
     pub fn compute_hash(&self) -> String {
         let content = format!(
             "{}{}{}{}{}{}{}",
-            self.height, self.parent_hash, self.proposer, self.timestamp,
-            self.transactions.join(","), self.quorum_votes, self.total_validators
+            self.height,
+            self.parent_hash,
+            self.proposer,
+            self.timestamp,
+            self.transactions.join(","),
+            self.quorum_votes,
+            self.total_validators
         );
-        // Simple hash for POC (in production use sha256)
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        std::hash::Hash::hash(&content, &mut hasher);
-        format!("0x{:016x}", std::hash::Hasher::finish(&mut hasher))
+
+        // Use SHA-256 for cryptographic security (not DefaultHasher which is not secure)
+        let mut hasher = sha2::Sha256::new();
+        hasher.update(content.as_bytes());
+        let hash = hasher.finalize();
+
+        // Format as hex string
+        format!("0x{:x}", hash)
     }
 }
 
@@ -305,7 +319,7 @@ impl NodeState {
         *idx += 1;
         Some(proposer)
     }
-    
+
     /// TAREA 2.1: Register a validator peer
     pub fn register_validator(&self, peer_id: String) {
         let mut validators = self.validator_peers.lock().unwrap();
@@ -313,34 +327,42 @@ impl NodeState {
             validators.push(peer_id);
         }
     }
-    
+
     /// TAREA 2.2: Create a real block and persist to RocksDB
     pub fn create_block(&self, transactions: Vec<String>) -> anyhow::Result<Block> {
-        let latest_height: u64 = self.db.get(b"latest_height".as_ref())
-            .ok().flatten()
+        let latest_height: u64 = self
+            .db
+            .get(b"latest_height".as_ref())
+            .ok()
+            .flatten()
             .and_then(|v| bincode::deserialize(&v).ok())
             .unwrap_or(0);
-        
+
         let height = latest_height + 1;
         let parent_hash = if latest_height > 0 {
             let parent_key = format!("block:{}", latest_height);
-            self.db.get(parent_key.as_bytes())
-                .ok().flatten()
-                .map(|v| {
-                    let block: Block = bincode::deserialize(&v).unwrap();
-                    block.hash
+            self.db
+                .get(parent_key.as_bytes())
+                .ok()
+                .flatten()
+                .and_then(|v| {
+                    bincode::deserialize::<Block>(&v)
+                        .ok()
+                        .map(|block| block.hash)
                 })
                 .unwrap_or_else(|| "genesis".to_string())
         } else {
             "genesis".to_string()
         };
-        
-        let proposer = self.get_next_proposer().unwrap_or_else(|| self.local_peer_id.clone());
+
+        let proposer = self
+            .get_next_proposer()
+            .unwrap_or_else(|| self.local_peer_id.clone());
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-        
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+
         // Compute real hash using SHA256
         let mut hasher = sha2::Sha256::new();
         hasher.update(height.to_string().as_bytes());
@@ -351,7 +373,7 @@ impl NodeState {
             hasher.update(tx.as_bytes());
         }
         let hash = format!("0x{:x}", hasher.finalize());
-        
+
         let block = Block {
             height,
             hash,
@@ -362,44 +384,50 @@ impl NodeState {
             quorum_votes: 0,
             total_validators: 0,
         };
-        
+
         // Persist block
         let block_key = format!("block:{}", height);
         let block_data = bincode::serialize(&block)?;
         self.db.put(block_key.as_bytes(), block_data)?;
-        
+
         // Update latest_height
-        self.db.put(b"latest_height".as_ref(), bincode::serialize(&height)?)?;
-        
+        self.db
+            .put(b"latest_height".as_ref(), bincode::serialize(&height)?)?;
+
         Ok(block)
     }
-    
+
     /// TAREA 2.4: Record a slashing event
     pub fn record_slashing_event(&self, event: SlashingEvent) -> anyhow::Result<()> {
         let key = format!("slashing:{}", event.validator_id);
-        let mut events: Vec<SlashingEvent> = self.db.get(key.as_bytes())
-            .ok().flatten()
+        let mut events: Vec<SlashingEvent> = self
+            .db
+            .get(key.as_bytes())
+            .ok()
+            .flatten()
             .and_then(|v| bincode::deserialize(&v).ok())
             .unwrap_or_default();
-        
+
         events.push(event);
         self.db.put(key.as_bytes(), bincode::serialize(&events)?)?;
         crate::metrics::prometheus::SLASHING_EVENTS.inc();
         Ok(())
     }
-    
+
     /// TAREA 2.4: Check if a validator is slashed (2+ offenses)
     pub fn is_slashed(&self, validator_id: &str) -> bool {
         let key = format!("slashing:{}", validator_id);
-        self.db.get(key.as_bytes())
-            .ok().flatten()
+        self.db
+            .get(key.as_bytes())
+            .ok()
+            .flatten()
             .map(|v| {
                 let events: Vec<SlashingEvent> = bincode::deserialize(&v).unwrap_or_default();
                 events.len() >= 2
             })
             .unwrap_or(false)
     }
-    
+
     /// TAREA 2.7: Create a checkpoint at checkpoint intervals
     pub fn create_checkpoint(&self, block: &Block) -> anyhow::Result<Checkpoint> {
         let checkpoint = Checkpoint {
@@ -409,26 +437,32 @@ impl NodeState {
             validators: self.validator_peers.lock().unwrap().clone(),
             signature: Vec::new(),
         };
-        
+
         // Persist checkpoint
         let key = format!("checkpoint:{}", checkpoint.height);
-        self.db.put(key.as_bytes(), bincode::serialize(&checkpoint)?)?;
-        
+        self.db
+            .put(key.as_bytes(), bincode::serialize(&checkpoint)?)?;
+
         Ok(checkpoint)
     }
-    
+
     /// TAREA 2.7: Get the latest checkpoint
     pub fn get_latest_checkpoint(&self) -> Option<Checkpoint> {
-        let latest_height: u64 = self.db.get(b"latest_height".as_ref())
-            .ok().flatten()
+        let latest_height: u64 = self
+            .db
+            .get(b"latest_height".as_ref())
+            .ok()
+            .flatten()
             .and_then(|v| bincode::deserialize(&v).ok())
             .unwrap_or(0);
-        
+
         let checkpoint_height = (latest_height / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL;
         if checkpoint_height > 0 {
             let key = format!("checkpoint:{}", checkpoint_height);
-            self.db.get(key.as_bytes())
-                .ok().flatten()
+            self.db
+                .get(key.as_bytes())
+                .ok()
+                .flatten()
                 .and_then(|v| bincode::deserialize(&v).ok())
         } else {
             None
@@ -595,10 +629,18 @@ pub fn get_current_timestamp_iso() -> String {
 
 pub fn format_iso_timestamp(secs: u64) -> String {
     // Simplified ISO format (in production use chrono)
-    format!("1970-01-01T00:00:00Z+{}", secs)
+    // Convert Unix timestamp to ISO 8601 format
+    let date = chrono::DateTime::from_timestamp(secs as i64, 0)
+        .unwrap_or_else(|| chrono::DateTime::UNIX_EPOCH);
+    date.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-pub fn error_response(status: StatusCode, error: &str, message: &str, code: &str) -> (StatusCode, axum::Json<ErrorResponse>) {
+pub fn error_response(
+    status: StatusCode,
+    error: &str,
+    message: &str,
+    code: &str,
+) -> (StatusCode, axum::Json<ErrorResponse>) {
     let resp = ErrorResponse {
         error: error.to_string(),
         message: message.to_string(),
@@ -608,7 +650,12 @@ pub fn error_response(status: StatusCode, error: &str, message: &str, code: &str
     (status, axum::Json(resp))
 }
 
-pub fn tx_create_error(status: StatusCode, error: &str, message: &str, code: &str) -> (StatusCode, axum::Json<TransactionCreateResponse>) {
+pub fn tx_create_error(
+    status: StatusCode,
+    error: &str,
+    message: &str,
+    code: &str,
+) -> (StatusCode, axum::Json<TransactionCreateResponse>) {
     let resp = TransactionCreateResponse {
         hash: String::new(),
         status: error.to_string(),
@@ -619,7 +666,12 @@ pub fn tx_create_error(status: StatusCode, error: &str, message: &str, code: &st
     (status, axum::Json(resp))
 }
 
-pub fn tx_get_error(status: StatusCode, error: &str, message: &str, code: &str) -> (StatusCode, axum::Json<TransactionGetResponse>) {
+pub fn tx_get_error(
+    status: StatusCode,
+    error: &str,
+    message: &str,
+    code: &str,
+) -> (StatusCode, axum::Json<TransactionGetResponse>) {
     let resp = TransactionGetResponse {
         id: String::new(),
         hash: String::new(),
@@ -633,15 +685,28 @@ pub fn tx_get_error(status: StatusCode, error: &str, message: &str, code: &str) 
     (status, axum::Json(resp))
 }
 
-pub fn block_error(status: StatusCode, error: &str, message: &str, code: &str) -> (StatusCode, axum::Json<serde_json::Value>) {
-    (status, axum::Json(serde_json::json!({
-        "error": error,
-        "message": message,
-        "code": code,
-    })))
+pub fn block_error(
+    status: StatusCode,
+    error: &str,
+    message: &str,
+    code: &str,
+) -> (StatusCode, axum::Json<serde_json::Value>) {
+    (
+        status,
+        axum::Json(serde_json::json!({
+            "error": error,
+            "message": message,
+            "code": code,
+        })),
+    )
 }
 
-pub fn security_action_error(status: StatusCode, error: &str, message: &str, code: &str) -> (StatusCode, axum::Json<SecurityActionResponse>) {
+pub fn security_action_error(
+    status: StatusCode,
+    error: &str,
+    message: &str,
+    code: &str,
+) -> (StatusCode, axum::Json<SecurityActionResponse>) {
     let resp = SecurityActionResponse {
         success: false,
         ip: String::new(),

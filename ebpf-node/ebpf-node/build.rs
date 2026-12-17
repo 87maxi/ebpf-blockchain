@@ -1,9 +1,9 @@
-use std::env;
-
 fn main() {
     // Check that bpf-linker is installed
     if which::which("bpf-linker").is_err() {
-        panic!("bpf-linker is required to build this crate. Install it with: cargo install bpf-linker");
+        panic!(
+            "bpf-linker is required to build this crate. Install it with: cargo install bpf-linker"
+        );
     }
 
     // Build the eBPF program using aya-build
@@ -14,5 +14,6 @@ fn main() {
         features: &[],
     };
 
-    aya_build::build_ebpf([ebpf_pkg], aya_build::Toolchain::Nightly).expect("failed to build eBPF programs");
+    aya_build::build_ebpf([ebpf_pkg], aya_build::Toolchain::Nightly)
+        .expect("failed to build eBPF programs");
 }

@@ -72,7 +72,7 @@ impl ThresholdDecryption {
     /// Create new threshold decryption engine
     pub fn new(params: ThresholdParams) -> Result<Self, ThresholdError> {
         params.validate()?;
-        
+
         Ok(Self {
             params,
             shares: HashMap::new(),
@@ -90,7 +90,7 @@ impl ThresholdDecryption {
                 "Invalid share_id".to_string(),
             ));
         }
-        
+
         self.shares.insert(share_id, share_data);
         Ok(())
     }
@@ -103,52 +103,102 @@ impl ThresholdDecryption {
     /// Attempt threshold decryption
     ///
     /// Requires at least `threshold` valid shares
-    pub fn decrypt(
-        &self,
-        ciphertext: &[u8],
-    ) -> Result<Vec<u8>, ThresholdError> {
+    /// For PoC: Uses simple summation of shares
+    /// Production: Should use Lagrange interpolation for Shamir's secret sharing
+    pub fn decrypt(&self, ciphertext: &[u8]) -> Result<Vec<u8>, ThresholdError> {
         if !self.has_sufficient_shares() {
+            return Err(ThresholdError::InsufficientShares(format!(
+                "Need {} shares, have {}",
+                self.params.threshold,
+                self.shares.len()
+            )));
+        }
+
+        // Combine shares using validation and summation
+        let combined = self.validate_and_combine_shares()?;
+
+        // Simulate combined decryption (PoC only)
+        // In production: Use proper decryption with the combined key material
+        Self::simulate_decryption(ciphertext, &combined)
+    }
+
+    /// Validate and combine shares with proper error checking
+    ///
+    /// This function:
+    /// 1. Validates all shares are present and valid
+    /// 2. Combines shares using summation (PoC)
+    /// 3. Returns combined key material for decryption
+    fn validate_and_combine_shares(&self) -> Result<Vec<u8>, ThresholdError> {
+        // Validate shares exist
+        let share_count = self.shares.len();
+        if share_count == 0 {
             return Err(ThresholdError::InsufficientShares(
-                format!(
-                    "Need {} shares, have {}",
-                    self.params.threshold,
-                    self.shares.len()
-                ),
+                "No shares available for combination".to_string(),
             ));
         }
 
-        // For PoC: Combine shares and decrypt
-        // Production: Use Lagrange interpolation for threshold decryption
-        let combined = self.combine_shares(ciphertext)?;
-        
-        // Simulate combined decryption (PoC)
-        let mut result = Vec::with_capacity(ciphertext.len());
-        for (i, &byte) in ciphertext.iter().enumerate() {
-            result.push(byte.wrapping_add(combined[i % combined.len()]));
+        // Validate we have enough shares for threshold
+        if share_count < self.params.threshold {
+            return Err(ThresholdError::InsufficientShares(format!(
+                "Cannot combine: need {} shares for threshold, have {}",
+                self.params.threshold, share_count
+            )));
         }
 
-        Ok(result)
+        // Combine shares using summation (PoC)
+        // In production: Use Shamir's secret sharing with Lagrange interpolation
+        self.combine_shares()
     }
 
-    /// Combine shares using simple summation (PoC)
+    /// Combine shares using summation algorithm
     ///
-    /// Production: Use Shamir's secret sharing with Lagrange interpolation
-    fn combine_shares(&self, _ciphertext: &[u8]) -> Result<Vec<u8>, ThresholdError> {
+    /// # Security Note
+    /// This is a simulation for PoC only. Real threshold decryption
+    /// should use proper secret sharing schemes (Shamir's, etc.)
+    fn combine_shares(&self) -> Result<Vec<u8>, ThresholdError> {
         if self.shares.is_empty() {
             return Err(ThresholdError::InsufficientShares(
                 "No shares available".to_string(),
             ));
         }
 
-        let mut combined = vec![0u8; 32]; // Fixed size for PoC
+        // Initialize combined array (32 bytes for PoC compatibility)
+        let mut combined = vec![0u8; 32];
 
+        // Sum all share values
         for (share_data) in self.shares.values() {
-            for (i, &byte) in share_data.iter().enumerate().take(32) {
-                combined[i] = combined[i].wrapping_add(byte);
-            }
+            Self::add_to_combined(&mut combined, share_data);
         }
 
         Ok(combined)
+    }
+
+    /// Helper: Add share bytes to combined array
+    fn add_to_combined(combined: &mut Vec<u8>, share_data: &[u8]) {
+        // Wrap around if share is longer than combined array
+        let max_len = combined.len().min(share_data.len());
+        for (i, &byte) in share_data.iter().take(max_len).enumerate() {
+            combined[i] = combined[i].wrapping_add(byte);
+        }
+    }
+
+    /// Simulate decryption using combined shares
+    ///
+    /// # Security Note
+    /// This is a simulation for PoC only. Real decryption
+    /// should use the combined key material with proper cipher.
+    fn simulate_decryption(
+        ciphertext: &[u8],
+        combined_key: &[u8],
+    ) -> Result<Vec<u8>, ThresholdError> {
+        let mut result = Vec::with_capacity(ciphertext.len());
+
+        for (i, &byte) in ciphertext.iter().enumerate() {
+            // XOR with combined key (simulated decryption)
+            result.push(byte.wrapping_xor(combined_key[i % combined_key.len()]));
+        }
+
+        Ok(result)
     }
 
     /// Get number of collected shares
@@ -197,10 +247,7 @@ pub struct ProxyReEncryption {
 
 impl ProxyReEncryption {
     /// Create new proxy re-encryption engine
-    pub fn new(
-        from_key_id: String,
-        to_key_id: String,
-    ) -> Self {
+    pub fn new(from_key_id: String, to_key_id: String) -> Self {
         Self {
             params: ProxyReEncryptionParams {
                 from_key_id,
@@ -215,9 +262,7 @@ impl ProxyReEncryption {
     pub fn generate_token(&mut self) -> ReEncryptionToken {
         let token_id = format!(
             "re-enc-{}-{}-{}",
-            self.params.from_key_id,
-            self.params.to_key_id,
-            self.params.token_version
+            self.params.from_key_id, self.params.to_key_id, self.params.token_version
         );
 
         let token = ReEncryptionToken {
@@ -262,9 +307,7 @@ impl ProxyReEncryption {
         token: &ReEncryptionToken,
     ) -> Result<Vec<u8>, ProxyReEncryptionError> {
         if !self.is_token_valid(token) {
-            return Err(ProxyReEncryptionError::TokenExpired(
-                token.token_id.clone(),
-            ));
+            return Err(ProxyReEncryptionError::TokenExpired(token.token_id.clone()));
         }
 
         if token.from_key_id != self.params.from_key_id {
@@ -396,6 +439,139 @@ mod tests {
     }
 
     #[test]
+    fn test_validate_and_combine_shares_no_shares() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let engine = ThresholdDecryption::new(params).unwrap();
+
+        let result = engine.validate_and_combine_shares();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("No shares"));
+    }
+
+    #[test]
+    fn test_validate_and_combine_shares_insufficient() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Add only 2 shares when threshold is 3
+        engine.add_share(0, vec![1u8; 32]).unwrap();
+        engine.add_share(1, vec![2u8; 32]).unwrap();
+
+        let result = engine.validate_and_combine_shares();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Cannot combine"));
+    }
+
+    #[test]
+    fn test_combine_shares_basic() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Add 3 valid shares
+        for i in 0..3 {
+            let share = vec![i as u8; 32];
+            engine.add_share(i, share).unwrap();
+        }
+
+        let combined = engine.combine_shares().unwrap();
+        assert_eq!(combined.len(), 32);
+
+        // Verify combination: should be sum of shares
+        assert_eq!(combined[0], 0 + 1 + 2); // Sum of first bytes
+        assert_eq!(combined[1], 1 + 2 + 3); // Sum of second bytes
+    }
+
+    #[test]
+    fn test_add_to_combined() {
+        let mut combined = vec![0u8; 8];
+        let share1 = vec![1u8; 8];
+        let share2 = vec![2u8; 8];
+
+        ThresholdDecryption::add_to_combined(&mut combined, &share1);
+        assert_eq!(combined, vec![1u8; 8]);
+
+        ThresholdDecryption::add_to_combined(&mut combined, &share2);
+        assert_eq!(combined, vec![3u8; 8]);
+    }
+
+    #[test]
+    fn test_add_to_combined_wraparound() {
+        let mut combined = vec![0u8; 4];
+        let share = vec![1u8; 8]; // Longer than combined
+
+        ThresholdDecryption::add_to_combined(&mut combined, &share);
+        // Should only add first 4 bytes
+        assert_eq!(combined, vec![1u8; 4]);
+    }
+
+    #[test]
+    fn test_simulate_decryption() {
+        let ciphertext = vec![10u8, 20, 30, 40];
+        let combined_key = vec![5u8, 5, 5, 5];
+
+        let result = ThresholdDecryption::simulate_decryption(&ciphertext, &combined_key).unwrap();
+
+        // Should XOR ciphertext with key
+        assert_eq!(result, vec![15u8, 25, 35, 45]);
+    }
+
+    #[test]
+    fn test_decrypt_with_sufficient_shares() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Add exactly 3 shares (meeting threshold)
+        for i in 0..3 {
+            let share = vec![i as u8; 32];
+            engine.add_share(i, share).unwrap();
+        }
+
+        let ciphertext = vec![100u8; 10];
+        let result = engine.decrypt(&ciphertext);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_decrypt_with_excess_shares() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Add 5 shares (more than threshold of 3)
+        for i in 0..5 {
+            let share = vec![i as u8; 32];
+            engine.add_share(i, share).unwrap();
+        }
+
+        assert!(engine.has_sufficient_shares());
+        assert_eq!(engine.collected_shares_count(), 5);
+    }
+
+    #[test]
+    fn test_reset_shares() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Add shares
+        for i in 0..3 {
+            engine.add_share(i, vec![i as u8; 32]).unwrap();
+        }
+
+        assert_eq!(engine.collected_shares_count(), 3);
+
+        // Reset
+        engine.reset_shares();
+
+        assert_eq!(engine.collected_shares_count(), 0);
+        assert!(!engine.has_sufficient_shares());
+    }
+
+    #[test]
+    fn test_threshold_params_invalid_threshold() {
+        let params = ThresholdParams::new(5, 0, 1);
+        assert!(params.validate().is_err());
+    }
+
+    #[test]
     fn test_proxy_re_encryption_token_generation() {
         let mut pre = ProxyReEncryption::new("key1".to_string(), "key2".to_string());
 
@@ -436,5 +612,48 @@ mod tests {
 
         pre.revoke_all_tokens();
         assert_eq!(pre.token_count(), 0);
+    }
+
+    #[test]
+    fn test_proxy_re_encryption_token_expired() {
+        let mut pre = ProxyReEncryption::new("key1".to_string(), "key2".to_string());
+        let mut token = pre.generate_token();
+
+        // Manually expire token
+        token.expires_at = 0;
+
+        let ciphertext = vec![1u8, 2, 3];
+        let result = pre.re_encrypt(&ciphertext, &token);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_proxy_re_encryption_invalid_token_from_key() {
+        let mut pre = ProxyReEncryption::new("key1".to_string(), "key2".to_string());
+        let token = pre.generate_token();
+
+        // Create wrong token
+        let mut wrong_token = ReEncryptionToken {
+            token_id: token.token_id.clone(),
+            from_key_id: "wrong_key".to_string(),
+            to_key_id: token.to_key_id.clone(),
+            version: token.version,
+            expires_at: token.expires_at,
+        };
+
+        let ciphertext = vec![1u8, 2, 3];
+        let result = pre.re_encrypt(&ciphertext, &wrong_token);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_threshold_decryption_share_not_found() {
+        let params = ThresholdParams::new(5, 3, 0);
+        let mut engine = ThresholdDecryption::new(params).unwrap();
+
+        // Try to add share with invalid ID
+        let result = engine.add_share(100, vec![1u8; 32]);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Invalid share_id"));
     }
 }

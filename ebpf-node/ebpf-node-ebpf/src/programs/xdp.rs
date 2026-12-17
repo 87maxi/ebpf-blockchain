@@ -1,19 +1,12 @@
 //! XDP program implementation
 
-use aya_ebpf::{
-    bindings::xdp_action,
-    macros::xdp,
-    maps::lpm_trie::Key,
-    programs::{XdpContext},
-};
 use core::mem;
-use network_types::{
-    eth::{EthHdr, EtherType},
-    ip::Ipv4Hdr,
-};
+
+use aya_ebpf::{bindings::xdp_action, macros::xdp, maps::lpm_trie::Key, programs::XdpContext};
+use network_types::{eth::EthHdr, ip::Ipv4Hdr};
 
 // Import shared maps from the programs module
-use crate::programs::maps::{NODES_WHITELIST, NODES_BLACKLIST};
+use crate::programs::maps::{NODES_BLACKLIST, NODES_WHITELIST};
 // TODO: Re-enable Ringbuf once verifier issues are resolved
 // use crate::programs::ringbuf::{PACKET_RINGBUF, PacketEvent};
 
@@ -64,7 +57,7 @@ fn try_ebpf_node(ctx: XdpContext) -> Result<u32, ()> {
         // TODO: Send packet event to user-space via Ringbuf (verifier issue)
         return Ok(xdp_action::XDP_DROP);
     }
-    
+
     // Then check if the source IP is in the whitelist (preventive - trusted)
     // If NOT in whitelist, drop the packet
     let whitelist_key = Key::<u32>::new(32, source_addr);

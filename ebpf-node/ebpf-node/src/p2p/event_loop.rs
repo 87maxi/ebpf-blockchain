@@ -2,28 +2,24 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libp2p::{
-    gossipsub,
-    identify,
-    mdns,
-    request_response,
-    Swarm,
-    swarm::SwarmEvent,
-};
-use libp2p::futures::StreamExt;
-use tokio::sync::mpsc;
 use aya::maps::lpm_trie::Key;
+use libp2p::futures::StreamExt;
+use libp2p::{gossipsub, identify, mdns, request_response, swarm::SwarmEvent, Swarm};
+use tokio::sync::mpsc;
 
-use crate::config::node::{NodeState, NetworkMessage, Transaction, SyncRequest, Vote, SignedVote, SlashingEvent, CHECKPOINT_INTERVAL, get_current_timestamp};
-use ed25519_dalek::Verifier;
-use crate::p2p::behaviour::{MyBehaviour, MyBehaviourEvent};
-use crate::p2p::swarm::GOSSIPSUB_TOPIC;
-use crate::metrics::prometheus::*;
 use crate::config::cli::get_ip_from_multiaddr;
+use crate::config::node::{
+    get_current_timestamp, NetworkMessage, NodeState, SignedVote, SlashingEvent, SyncRequest,
+    Transaction, Vote, CHECKPOINT_INTERVAL,
+};
+use crate::metrics::prometheus::*;
+use crate::p2p::behaviour::{MyBehaviour, MyBehaviourEvent};
 use crate::p2p::fhe_consensus::ENCRYPTED_MESSAGE_PREFIX;
+use crate::p2p::swarm::GOSSIPSUB_TOPIC;
+use ed25519_dalek::Verifier;
 
-use ed25519_dalek::{VerifyingKey, SIGNATURE_LENGTH, Signer, Signature};
-use tracing::{info, warn, error};
+use ed25519_dalek::{Signature, Signer, VerifyingKey, SIGNATURE_LENGTH};
+use tracing::{error, info, warn};
 
 /// CHANGE 8: Timeout for each consensus round in seconds
 /// If a transaction doesn't receive enough votes within this time, the round is reset
@@ -45,26 +41,17 @@ async fn handle_gossip_message_inner(
 
     // FHE-201: Check for FHE-encrypted message
     // Messages encrypted with FHE start with a special prefix
-    if message.data.starts_with(ENCRYPTED_MESSAGE_PREFIX.as_bytes()) {
-        handle_encrypted_message(
-            swarm,
-            message,
-            propagation_source,
-            node_state,
-            topic,
-        ).await;
+    if message
+        .data
+        .starts_with(ENCRYPTED_MESSAGE_PREFIX.as_bytes())
+    {
+        handle_encrypted_message(swarm, message, propagation_source, node_state, topic).await;
         return;
     }
 
     // P1-3: Try to parse as SignedVote first (new format with Ed25519 verification)
     if let Ok(signed_vote) = serde_json::from_slice::<SignedVote>(&message.data) {
-        handle_signed_vote(
-            swarm,
-            signed_vote,
-            propagation_source,
-            node_state,
-            topic,
-        ).await;
+        handle_signed_vote(swarm, signed_vote, propagation_source, node_state, topic).await;
     } else if let Ok(net_msg) = serde_json::from_slice::<NetworkMessage>(&message.data) {
         match net_msg {
             NetworkMessage::TxProposal(tx) => {
@@ -76,17 +63,11 @@ async fn handle_gossip_message_inner(
                     propagation_source,
                     node_state,
                     topic,
-                ).await;
+                )
+                .await;
             }
             NetworkMessage::Vote { tx_id, peer_id } => {
-                handle_vote(
-                    swarm,
-                    tx_id,
-                    peer_id,
-                    propagation_source,
-                    node_state,
-                    topic,
-                ).await;
+                handle_vote(swarm, tx_id, peer_id, propagation_source, node_state, topic).await;
             }
         }
     } else if message.data.starts_with(b"ATTACK") {
@@ -116,35 +97,38 @@ async fn handle_signed_vote(
     // Get the verifying key for the voter from peer store
     // For now, we use a simplified approach: store verifying keys in DB
     let vk_key = format!("verifying_key:{}", voter_id);
-    
+
     let verification_result = (|| -> Result<(), String> {
         // Retrieve the voter's verifying key from DB
-        let vk_bytes = node_state.db.get(vk_key.as_bytes())
+        let vk_bytes = node_state
+            .db
+            .get(vk_key.as_bytes())
             .map_err(|e| format!("DB error: {}", e))?
             .ok_or_else(|| format!("Verifying key not found for voter {}", voter_id))?;
-        
+
         if vk_bytes.len() != 32 {
             return Err("Invalid verifying key size".to_string());
         }
-        
+
         let mut vk_arr = [0u8; 32];
         vk_arr.copy_from_slice(&vk_bytes[..32]);
-        
+
         let verifying_key = VerifyingKey::from_bytes(&vk_arr)
             .map_err(|e| format!("Invalid verifying key: {}", e))?;
-        
+
         // Verify the signature
-        verifying_key.verify_strict(
-            &signed_vote.vote.to_bytes(),
-            &signed_vote.signature
-        ).map_err(|e| {
-            VOTE_VALIDATION_FAILURES.with_label_values(&["invalid_signature"]).inc();
-            format!("Signature verification failed: {}", e)
-        })?;
-        
+        verifying_key
+            .verify_strict(&signed_vote.vote.to_bytes(), &signed_vote.signature)
+            .map_err(|e| {
+                VOTE_VALIDATION_FAILURES
+                    .with_label_values(&["invalid_signature"])
+                    .inc();
+                format!("Signature verification failed: {}", e)
+            })?;
+
         Ok(())
     })();
-    
+
     match verification_result {
         Ok(()) => {
             tracing::info!(
@@ -153,7 +137,7 @@ async fn handle_signed_vote(
                 tx_id = %tx_id,
                 "Ed25519 signature verified successfully"
             );
-            
+
             // Forward to regular vote handling after signature verification
             handle_vote(
                 swarm,
@@ -162,7 +146,8 @@ async fn handle_signed_vote(
                 propagation_source,
                 node_state,
                 topic,
-            ).await;
+            )
+            .await;
         }
         Err(e) => {
             warn!(
@@ -200,16 +185,24 @@ async fn handle_tx_proposal(
     let validation_result: Result<u64, (String, String)> = (|| {
         // 1. Check timestamp validity
         if !tx.is_timestamp_valid() {
-            return Err(("timestamp_expired".to_string(), "Transaction timestamp is too old".to_string()));
+            return Err((
+                "timestamp_expired".to_string(),
+                "Transaction timestamp is too old".to_string(),
+            ));
         }
 
         // 2. Check if transaction was already processed
         if node_state.replay_protection.is_processed(&tx.id) {
-            return Err(("duplicate_tx".to_string(), "Transaction ID already processed".to_string()));
+            return Err((
+                "duplicate_tx".to_string(),
+                "Transaction ID already processed".to_string(),
+            ));
         }
 
         // 3. Validate nonce is incremental
-        let next_nonce = node_state.replay_protection.validate_nonce(sender, tx.nonce)
+        let next_nonce = node_state
+            .replay_protection
+            .validate_nonce(sender, tx.nonce)
             .map_err(|e| ("invalid_nonce".to_string(), e))?;
 
         // Transaction passed all validation
@@ -219,10 +212,16 @@ async fn handle_tx_proposal(
     match validation_result {
         Ok(next_nonce) => {
             // Transaction is valid - record nonce and mark as processed
-            if let Err(e) = node_state.replay_protection.update_nonce(sender, next_nonce) {
+            if let Err(e) = node_state
+                .replay_protection
+                .update_nonce(sender, next_nonce)
+            {
                 tracing::warn!(event = "nonce_update_failed", sender = %sender, error = %e, "Failed to update nonce after valid transaction");
             }
-            if let Err(e) = node_state.replay_protection.mark_processed(&tx.id, tx.timestamp) {
+            if let Err(e) = node_state
+                .replay_protection
+                .mark_processed(&tx.id, tx.timestamp)
+            {
                 tracing::warn!(event = "process_mark_failed", tx_id = %tx.id, error = %e, "Failed to mark transaction as processed");
             }
 
@@ -233,32 +232,47 @@ async fn handle_tx_proposal(
                 swarm.local_peer_id().to_string(),
                 swarm.local_peer_id().to_string(),
             );
+
             // Sign the vote using the node's signing key
-            let signature = node_state.signing_key.lock().unwrap().as_ref()
-                .map(|sk| sk.sign(vote.to_bytes().as_slice()))
-                .unwrap_or_else(|| ed25519_dalek::Signature::from_bytes(&[0u8; 64]));
+            let signature = match node_state.signing_key.lock() {
+                Ok(lock) => lock
+                    .as_ref()
+                    .map(|sk| sk.sign(vote.to_bytes().as_slice()))
+                    .unwrap_or_else(|| ed25519_dalek::Signature::from_bytes(&[0u8; 64])),
+                Err(_) => {
+                    tracing::error!("Failed to acquire signing key lock");
+                    ed25519_dalek::Signature::from_bytes(&[0u8; 64])
+                }
+            };
             let signed_vote = SignedVote {
                 vote: vote.clone(),
                 signature,
             };
-            
+
             // Publish using the namespaced gossip topic
             if let Ok(payload) = serde_json::to_vec(&signed_vote) {
                 let payload_size = payload.len();
-                if let Ok(_) = swarm.behaviour_mut().gossipsub.publish(topic.clone(), payload) {
+                if let Ok(_) = swarm
+                    .behaviour_mut()
+                    .gossipsub
+                    .publish(topic.clone(), payload)
+                {
                     MESSAGES_SENT.inc();
                     MESSAGES_SENT_BY_TYPE.with_label_values(&["vote"]).inc();
                     BANDWIDTH_SENT.inc_by(payload_size as u64);
                 }
             }
-            
+
             // Also send the raw vote format for backward compatibility
             let vote_msg = NetworkMessage::Vote {
                 tx_id: tx.id.clone(),
-                peer_id: swarm.local_peer_id().to_string()
+                peer_id: swarm.local_peer_id().to_string(),
             };
             if let Ok(payload) = serde_json::to_vec(&vote_msg) {
-                let _ = swarm.behaviour_mut().gossipsub.publish(topic.clone(), payload);
+                let _ = swarm
+                    .behaviour_mut()
+                    .gossipsub
+                    .publish(topic.clone(), payload);
             }
         }
         Err((reason, detail)) => {
@@ -277,18 +291,18 @@ async fn handle_tx_proposal(
 
 /// Get current block height from DB
 fn get_current_height(node_state: &NodeState) -> u64 {
-    node_state.db.get(b"latest_height".as_ref())
-        .ok().flatten()
+    node_state
+        .db
+        .get(b"latest_height".as_ref())
+        .ok()
+        .flatten()
         .and_then(|v| bincode::deserialize(&v).ok())
         .unwrap_or(0)
 }
 
 /// CHANGE 8: Helper to check and handle consensus round timeout
 /// Resets vote tracking state if the round has timed out
-fn check_consensus_timeout(
-    node_state: &NodeState,
-    tx_id: &str,
-) -> bool {
+fn check_consensus_timeout(node_state: &NodeState, tx_id: &str) -> bool {
     // Check if there's an active timeout marker for this tx_id
     let timeout_key = format!("consensus_timeout:{}", tx_id);
     if let Ok(Some(timeout_bytes)) = node_state.db.get(timeout_key.as_bytes()) {
@@ -296,9 +310,9 @@ fn check_consensus_timeout(
             let timeout_timestamp = u64::from_be_bytes(timeout_arr);
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs();
-            
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+
             if now.saturating_sub(timeout_timestamp) > CONSENSUS_ROUND_TIMEOUT_SECS {
                 info!(
                     event = "consensus_round_timeout",
@@ -306,7 +320,7 @@ fn check_consensus_timeout(
                     timeout_secs = CONSENSUS_ROUND_TIMEOUT_SECS,
                     "Consensus round timed out, resetting vote tracking"
                 );
-                
+
                 // Clean up stale vote data for this tx_id
                 let iter = node_state.db.iterator(rocksdb::IteratorMode::Start);
                 let keys_to_delete: Vec<Vec<u8>> = iter
@@ -324,15 +338,15 @@ fn check_consensus_timeout(
                         })
                     })
                     .collect();
-                
+
                 // Use reference to avoid moving keys_to_delete
                 for key in &keys_to_delete {
                     let _ = node_state.db.delete(key);
                 }
-                
+
                 // Remove timeout marker
                 let _ = node_state.db.delete(timeout_key.as_bytes());
-                
+
                 return true; // Timeout occurred
             }
         }
@@ -363,16 +377,22 @@ async fn handle_vote(
             "Consensus round reset due to timeout, processing vote"
         );
     }
-    
+
     // Set timeout marker for this consensus round if not already set
     {
         let timeout_key = format!("consensus_timeout:{}", tx_id);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         // Only set if not already set (non-overwrite)
-        if node_state.db.get(timeout_key.as_bytes()).ok().flatten().is_none() {
+        if node_state
+            .db
+            .get(timeout_key.as_bytes())
+            .ok()
+            .flatten()
+            .is_none()
+        {
             let _ = node_state.db.put(&timeout_key, now.to_be_bytes());
         }
     }
@@ -401,7 +421,13 @@ async fn handle_vote(
 
     // TAREA 2.4: Double-voting detection - check if this voter already voted for this tx_id
     let voter_key = format!("votes:{}:{}", peer_id, tx_id);
-    if node_state.db.get(voter_key.as_bytes()).ok().flatten().is_some() {
+    if node_state
+        .db
+        .get(voter_key.as_bytes())
+        .ok()
+        .flatten()
+        .is_some()
+    {
         warn!("Double voting detected from validator {}", peer_id);
         let slashing_event = SlashingEvent {
             validator_id: peer_id.clone(),
@@ -417,14 +443,18 @@ async fn handle_vote(
         TRANSACTION_FAILURES.inc();
         // P2-1: Increment double vote detection metric
         DOUBLE_VOTE_ATTEMPTS.inc();
-        VOTE_VALIDATION_FAILURES.with_label_values(&["duplicate"]).inc();
+        VOTE_VALIDATION_FAILURES
+            .with_label_values(&["duplicate"])
+            .inc();
         return;
     }
 
     let mut voters = std::collections::HashSet::new();
     if let Ok(Some(existing)) = node_state.db.get(tx_id.as_bytes()) {
         if let Ok(existing_str) = String::from_utf8(existing.to_vec()) {
-            if let Ok(existing_voters) = serde_json::from_str::<std::collections::HashSet<String>>(&existing_str) {
+            if let Ok(existing_voters) =
+                serde_json::from_str::<std::collections::HashSet<String>>(&existing_str)
+            {
                 voters = existing_voters;
             }
         }
@@ -433,7 +463,7 @@ async fn handle_vote(
     if voters.insert(peer_id.clone()) {
         // Record this vote to detect double-voting
         let _ = node_state.db.put(voter_key.as_bytes(), b"voted");
-        
+
         DB_OPERATIONS.with_label_values(&["put"]).inc();
         if let Ok(voters_json) = serde_json::to_string(&voters) {
             let _ = node_state.db.put(tx_id.as_bytes(), voters_json.as_bytes());
@@ -455,28 +485,32 @@ async fn handle_vote(
                                 .as_secs();
                             let duration_ms = (now.saturating_sub(start_timestamp)) * 1000;
                             CONSENSUS_DURATION.set(duration_ms as i64);
-                            
+
                             // P4-1: Record consensus latency histogram
-                            CONSENSUS_LATENCY_MS.with_label_values(&["default", "finality"])
+                            CONSENSUS_LATENCY_MS
+                                .with_label_values(&["default", "finality"])
                                 .observe(duration_ms as f64);
                         }
                     }
                     // Clear timeout marker on successful consensus
                     let _ = node_state.db.delete(timeout_key.as_bytes());
                 }
-                
+
                 TRANSACTIONS_CONFIRMED.inc();
                 TRANSACTIONS_PROCESSED.inc();
-                
+
                 // TAREA 2.2 & 2.7: Create real block and checkpoint
                 let confirmed_txs: Vec<String> = voters.iter().cloned().collect();
-                
+
                 if let Ok(block) = node_state.create_block(confirmed_txs) {
                     BLOCKS_PROPOSED.inc();
                     CONSENSUS_ROUNDS.inc();
                     FINALITY_CHECKPOINTS.inc();
-                    info!("Block created: height={}, hash={}", block.height, block.hash);
-                    
+                    info!(
+                        "Block created: height={}, hash={}",
+                        block.height, block.hash
+                    );
+
                     // TAREA 2.7: Create checkpoint at intervals
                     if block.height % CHECKPOINT_INTERVAL == 0 {
                         if let Ok(checkpoint) = node_state.create_checkpoint(&block) {
@@ -487,7 +521,7 @@ async fn handle_vote(
                     BLOCKS_PROPOSED.inc();
                     CONSENSUS_ROUNDS.inc();
                 }
-                
+
                 tracing::info!(
                     event = "quorum_reached",
                     tx_id = %tx_id,
@@ -502,7 +536,8 @@ async fn handle_vote(
                     "voters": voters,
                     "quorum_threshold": quorum_threshold,
                     "total_validators": total_validators
-                }).to_string();
+                })
+                .to_string();
                 let _ = node_state.tx_ws.send(alert);
             } else {
                 tracing::debug!(
@@ -527,7 +562,10 @@ async fn handle_malicious_message(
     ebpf: &mut aya::Ebpf,
     sender: &str,
 ) {
-    tracing::warn!("Malicious message detected from peer {}. Blocking IP.", sender);
+    tracing::warn!(
+        "Malicious message detected from peer {}. Blocking IP.",
+        sender
+    );
     let ip_to_block = Ipv4Addr::new(1, 2, 3, 4);
     let ip_u32 = u32::from_be_bytes(ip_to_block.octets());
     let key = Key::new(32, ip_u32);
@@ -554,7 +592,7 @@ async fn handle_encrypted_message(
     topic: &gossipsub::IdentTopic,
 ) {
     FHE_ENCRYPTED_MESSAGES_RECEIVED.inc();
-    
+
     info!(
         event = "encrypted_message_received",
         sender = %propagation_source,
@@ -563,7 +601,7 @@ async fn handle_encrypted_message(
 
     // Decrypt using FHEConsensus
     let mut fhe_consensus = node_state.fhe_consensus.lock().unwrap();
-    
+
     match fhe_consensus.decrypt_and_validate_vote(message) {
         Ok((decrypted_vote, _source_peer)) => {
             info!(
@@ -581,7 +619,8 @@ async fn handle_encrypted_message(
                 propagation_source,
                 node_state,
                 topic,
-            ).await;
+            )
+            .await;
         }
         Err(e) => {
             error!(
@@ -613,19 +652,19 @@ pub async fn run(
         tokio::select! {
             _ = stats_interval.tick() => {
                 UPTIME.inc();
-                
+
                 // P0-1: Update eBPF XDP metrics using maps module
                 {
                     let mut ebpf_maps = crate::ebpf::maps::EbpfMaps::new(ebpf);
                     let processed = ebpf_maps.total_packets_processed();
                     XDP_PACKETS_PROCESSED.set(processed);
-                    
+
                     // P0-1: Update XDP_PACKETS_DROPPED from eBPF maps
                     let dropped = ebpf_maps.dropped_packets_count();
                     if dropped >= 0 {
                         XDP_PACKETS_DROPPED.set(dropped);
                     }
-                    
+
                     // Update latency buckets
                     if let Ok(latency_stats) = ebpf_maps.latency_stats() {
                         for i in 0..64 {
@@ -634,7 +673,7 @@ pub async fn run(
                             }
                         }
                     }
-                    
+
                     // Update whitelist/blacklist sizes
                     if let Ok(bl_size) = ebpf_maps.blacklist_size() {
                         XDP_BLACKLIST_SIZE.set(bl_size as i64);
@@ -643,7 +682,7 @@ pub async fn run(
                         XDP_WHITELIST_SIZE.set(wl_size as i64);
                     }
                 }
-                
+
                 // P0-1: Update TRANSACTION_QUEUE_SIZE from pending votes in DB
                 {
                     let iter = node_state.db.iterator(rocksdb::IteratorMode::Start);
@@ -660,13 +699,13 @@ pub async fn run(
                     }
                     TRANSACTION_QUEUE_SIZE.set(pending_count);
                 }
-                
+
                 // Update system metrics
                 crate::metrics::system::update_system_metrics();
-                
+
                 // Update peer count
                 VALIDATOR_COUNT.set(PEERS_CONNECTED.with_label_values(&["connected"]).get());
-                
+
                 // P2-2: Eclipse attack detection - periodic check
                 {
                     let (risk_score, prefixes, peers) = node_state.eclipse_protection.calculate_risk_score();
@@ -680,7 +719,7 @@ pub async fn run(
                         );
                     }
                 }
-                
+
                 // P2-3: Update global threat score
                 {
                     let sybil_attempts = SYBIL_ATTEMPTS_DETECTED.get();
@@ -688,7 +727,7 @@ pub async fn run(
                     let replay_rejections = TRANSACTIONS_REPLAY_REJECTED.get();
                     let blacklist_sz = XDP_BLACKLIST_SIZE.get();
                     let double_votes = DOUBLE_VOTE_ATTEMPTS.get();
-                    
+
                     let threat: f64 = (
                         (sybil_attempts as f64 * 15.0) +
                         (slashing_count as f64 * 25.0) +
@@ -696,7 +735,7 @@ pub async fn run(
                         ((blacklist_sz as f64) / 10.0) +
                         (double_votes as f64 * 20.0)
                     ).min(100.0);
-                    
+
                     SECURITY_THREAT_SCORE.with_label_values(&["default"]).set(threat);
                     BLACKLIST_SIZE.with_label_values(&["default"]).set(blacklist_sz as f64);
                 }
@@ -742,7 +781,7 @@ pub async fn run(
                             tracing::info!(event = "p2p_connected", peer = %peer_id, "New peer connected");
                             PEERS_CONNECTED.with_label_values(&["connected"]).inc();
                             P2P_CONNECTIONS_TOTAL.inc();
-                            
+
                             // SECURITY: Sybil Protection - Register connection with known peer store addresses
                             // P2-2: Eclipse Protection - Register peer IP for eclipse detection
                             if let Some(addr) = node_state.peer_store.get_peer(peer_id) {
@@ -750,7 +789,7 @@ pub async fn run(
                                     if let Err(e) = node_state.sybil_protection.register_connection(peer_id, &ip) {
                                         tracing::warn!(peer_id = %peer_id, ip = %ip, error = %e, "Failed to register connection for Sybil protection");
                                     }
-                                    
+
                                     if let Err(sybil_err) = node_state.sybil_protection.check_ip_limit(peer_id, &ip) {
                                         tracing::warn!(peer_id = %peer_id, ip = %ip, error = %sybil_err, "Sybil protection limit exceeded for peer");
                                     }
@@ -766,7 +805,7 @@ pub async fn run(
                             PEERS_CONNECTED.with_label_values(&["connected"]).dec();
                             P2P_CONNECTIONS_CLOSED.inc();
                             tracing::info!("Decremented PEERS_CONNECTED, incremented P2P_CONNECTIONS_TOTAL. Remaining: {}", num_established);
-                            
+
                             // SECURITY: Unregister connection for Sybil protection tracking
                             // P2-2: Eclipse Protection - Unregister peer IP
                             if let Some(addr) = node_state.peer_store.get_peer(peer_id) {
@@ -790,10 +829,10 @@ pub async fn run(
                         SwarmEvent::Behaviour(MyBehaviourEvent::Mdns(mdns::Event::Discovered(list))) => {
                             for (peer_id, multiaddr) in list {
                                 tracing::info!("mDNS discovered a new peer: {} at {}", peer_id, multiaddr);
-                                
+
                                 // Save discovered peer
                                 let _ = node_state.peer_store.save_peer(peer_id, &multiaddr);
-                                
+
                                 swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
                                 if let Err(e) = swarm.dial(multiaddr.clone()) {
                                     tracing::warn!("Failed to dial mDNS discovered peer {}: {}", peer_id, e);
@@ -808,13 +847,13 @@ pub async fn run(
                         }
                         SwarmEvent::Behaviour(MyBehaviourEvent::Identify(identify::Event::Received { peer_id, info, .. })) => {
                             tracing::info!(event = "p2p_identified", peer = %peer_id, agent = %info.agent_version, "Peer identified");
-                            
+
                             // Save identified peer with its addresses
                             PEERS_IDENTIFIED.inc();
                             for addr in info.listen_addrs {
                                 let _ = node_state.peer_store.save_peer(peer_id, &addr);
                             }
-                            
+
                             // Trigger historical sync when a peer is identified
                             tracing::info!(event = "sync_request_sent", target = %peer_id, "Requesting historical sync");
                             swarm.behaviour_mut().sync.send_request(&peer_id, SyncRequest);
@@ -873,7 +912,7 @@ pub async fn run(
                                             .duration_since(std::time::UNIX_EPOCH)
                                             .unwrap()
                                             .as_secs();
-                                        
+
                                         if now.saturating_sub(timeout_timestamp) > CONSENSUS_ROUND_TIMEOUT_SECS {
                                             return Some(k.to_vec());
                                         }
@@ -884,7 +923,7 @@ pub async fn run(
                         })
                     })
                     .collect();
-                
+
                 // Use reference to avoid moving keys_to_delete
                 for key in &keys_to_delete {
                     let _ = node_state.db.delete(key);
