@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Script: setup-distrobox.sh
-# Descripción: Configurar Distrobox para desarrollo eBPF blockchain
+# Descripción: Configurar Distrobox compatible con Debian, Arch, openSUSE
 # Autor: eBPF Blockchain Team
 # Fecha: 2026-12-17
 # =============================================================================
@@ -12,7 +12,6 @@ set -euo pipefail
 if [ -f "$(dirname "${BASH_SOURCE[0]}")/06-utility/00-logging.sh" ]; then
     source "$(dirname "${BASH_SOURCE[0]}")/06-utility/00-logging.sh"
 else
-    # Funciones de logging básicas
     GREEN='\033[0;32m'
     RED='\033[0;31m'
     YELLOW='\033[1;33m'
@@ -24,9 +23,8 @@ fi
 
 CONTAINER_NAME="ebpf-lab"
 PROJECT_DIR="/home/maxi/Documentos/source/ebpf-blockchain"
-UBUNTU_VERSION="24.04"
 
-log_info "=== Configuración de Distrobox para eBPF Blockchain ==="
+log_info "=== Configuración de Distrobox (Multi-Distribución) ==="
 
 # Verificar si distrobox ya está instalado
 if ! command -v distrobox &> /dev/null; then
@@ -50,35 +48,55 @@ if distrobox list | grep -q "$CONTAINER_NAME"; then
     fi
 fi
 
-# Crear contenedor
+# Crear contenedor con imagen ubuntu (compatible con todas las distribuciones)
 log_info "Creando contenedor Distrobox: $CONTAINER_NAME..."
-distrobox create --name "$CONTAINER_NAME" --image "ubuntu:$UBUNTU_VERSION" --enter-default
+distrobox create --name "$CONTAINER_NAME" --image "ubuntu:24.04" --enter-default
 
 echo ""
 log_info "Contenedor creado. Configurando dependencias..."
 
-# Dentro del contenedor, instalar dependencias
-log_info "Actualizando paquetes dentro del contenedor..."
+# Dentro del contenedor, usar los scripts multi-distribución
+log_info "Ejecutando instalación de dependencias dentro del contenedor..."
+
+# Nota: Dentro del contenedor usamos Ubuntu (deb/apt) por simplicidad
+# Esto garantiza consistencia independientemente de la distribución del host
 distrobox enter "$CONTAINER_NAME" -- bash -c "
-    sudo apt update &&
-    sudo apt install -y \
-        build-essential \
-        llvm \
-        clang \
-        pkg-config \
-        libssl-dev \
-        libelf-dev \
-        git \
-        curl \
-        wget \
-        cmake \
-        libclang-dev \
-        libclang-cpp14 \
-        zlib1g-dev \
-        libbz2-dev \
-        liblz4-dev \
-        libsnappy-dev \
-        libzstd-dev
+    echo '=== Instalación de Dependencias eBPF ==='
+    
+    # Actualizar y verificar que estamos en un sistema apt-based
+    if command -v apt &> /dev/null; then
+        echo 'Usando apt (Debian/Ubuntu)'
+        sudo apt update
+        
+        sudo apt install -y \
+            build-essential \
+            clang \
+            llvm \
+            pkg-config \
+            libelf-dev \
+            libssl-dev \
+            git \
+            curl \
+            wget \
+            cmake \
+            libclang-dev \
+            zlib1g-dev \
+            libbz2-dev \
+            liblz4-dev \
+            libsnappy-dev \
+            libzstd-dev \
+            linux-headers-$(uname -r) \
+            bpftool \
+            libbpf-dev
+    else
+        log_error 'Sistema no soportado dentro del contenedor'
+        exit 1
+    fi
+    
+    echo '=== Dependencias instaladas ==='
+    echo 'clang:' \$(command -v clang || echo 'no')
+    echo 'llvm:' \$(command -v llvm || echo 'no')
+    echo 'bpftool:' \$(command -v bpftool || echo 'no')
 "
 
 echo ""
@@ -119,3 +137,7 @@ log_info "  ./local-lab/use-distrobox.sh"
 echo ""
 log_info "El proyecto estará disponible en:"
 log_info "  $PROJECT_DIR"
+echo ""
+log_info "Nota: El contenedor usa Ubuntu 24.04 independientemente"
+log_info "      de tu distribución del host para garantizar"
+log_info "      consistencia en las dependencias."
