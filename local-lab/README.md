@@ -1,86 +1,95 @@
 # eBPF Blockchain - Local Lab Setup
 
-Sistema de inicialización POC eBPF Blockchain con LXC/LXD usando scripts bash independientes.
+Sistema de inicialización POC eBPF Blockchain con **Distrobox** para desarrollo y **LXC/LXD** para testing de cluster.
 
-## 🎯 Objetivo
+## 🎯 Estrategia Híbrida
 
-Migrar de Ansible a scripts bash independientes para:
-- **Simplicidad:** Menos complejidad que Ansible
-- **Mantenibilidad:** Scripts pequeños y específicos
-- **Transparencia:** Cada comando es visible y ejecutable manualmente
-- **Debugging:** Fácil de encontrar errores sin abstracción de Ansible
+### Desarrollo: Distrobox (Recomendado)
+- **Herramienta:** Distrobox (Ubuntu 24.04 container)
+- **Propósito:** Desarrollo local, compilación, desarrollo eBPF
+- **Ventaja:** Integración transparente de archivos (proyecto ya dentro)
+- **Seguridad:** Rootless por defecto
+- **eBPF:** Modo privileged para soporte completo
+
+### Testing Cluster: LXC/LXD
+- **Herramienta:** LXC con LXD
+- **Propósito:** Testing de multi-nodo, P2P networking, observabilidad
+- **Configuración:** 3 nodos LXC (ebpf-node-1, ebpf-node-2, ebpf-node-3)
+- **Networking:** LXD bridges con subnets privadas
+- **Monitoreo:** Docker containers (Prometheus, Grafana)
+
+---
 
 ## 📁 Estructura de Directorios
 
 ```
 local-lab/
-├── 01-network/           # Configuración de red LXD
+├── README.md                    # Este archivo
+├── system-diagnostic.sh         # Diagnóstico del sistema
+├── install-lxd.sh               # Instalar y configurar LXD
+├── setup-distrobox.sh           # Configurar Distrobox
+├── use-distrobox.sh             # Entrar a Distrobox rápidamente
+├── distrobox-setup-plan.md      # Plan de implementación detallado
+├── 01-network/
 │   └── 01-network-setup.sh
-│
-├── 02-lxc-profile/       # Perfiles LXC
+├── 02-lxc-profile/
 │   ├── lxc-profile.yaml
 │   └── 02-lxc-profile-apply.sh
-│
-├── 03-node-setup/        # Creación y configuración de nodos
+├── 03-node-setup/
 │   └── 03-node-setup.sh
-│
-├── 04-build-deploy/      # Compilación y despliegue
+├── 04-build-deploy/
 │   └── 04-build-deploy.sh
-│
-├── 05-monitoring/        # Stack de monitoreo
+├── 05-monitoring/
 │   └── 05-monitoring-setup.sh
-│
-└── 06-utility/           # Gestión del cluster
+└── 06-utility/
+    ├── 00-logging.sh
     └── 06-cluster.sh
 ```
 
+---
+
 ## 🚀 Uso Rápido
 
-### Inicialización completa (recomendado)
+### Verificación del Sistema
 
 ```bash
-# Clonar script maestro
-cd local-lab/06-utility
+# Ejecutar diagnóstico
+./local-lab/system-diagnostic.sh
+```
 
-# Iniciar cluster de 3 nodos
-sudo ./06-cluster.sh init -n 3
+### 1. Instalar LXD (si no está instalado)
+
+```bash
+# Instalar LXD
+sudo ./local-lab/install-lxd.sh
+```
+
+### 2. Configurar Distrobox para Desarrollo
+
+```bash
+# Configurar Distrobox
+sudo ./local-lab/setup-distrobox.sh
+```
+
+### 3. Entrar al Entorno de Desarrollo
+
+```bash
+# Entrar rápidamente
+sudo ./local-lab/use-distrobox.sh
+```
+
+### 4. Desplegar Cluster (requiere LXD)
+
+```bash
+# Inicializar cluster
+sudo ./local-lab/06-utility/06-cluster.sh init -n 3
 
 # Desplegar binary eBPF
-sudo ./06-cluster.sh deploy -n 3 -s 1
+sudo ./local-lab/06-utility/06-cluster.sh deploy -n 3 -s 1
 
 # Ver estado
-sudo ./06-cluster.sh status
-
-# Iniciar nodos
-sudo ./06-cluster.sh start -n 3
+sudo ./local-lab/06-utility/06-cluster.sh status
 ```
-
-### Paso a paso (control total)
-
-```bash
-# Paso 1: Configurar red LXD
-sudo ./01-network/01-network-setup.sh
-
-# Paso 2: Aplicar perfil LXC
-sudo ./02-lxc-profile/02-lxc-profile-apply.sh
-
-# Paso 3: Crear nodos (3 nodos)
-export LXC_NUM_NODES=3
-sudo ./03-node-setup/03-node-setup.sh
-
-# Paso 4: Compilar y desplegar
-export LXC_NUM_NODES=3
-export LXC_NODE_SOURCE=1
-sudo ./04-build-deploy/04-build-deploy.sh
-
-# Paso 5: Configurar monitoreo
-sudo ./05-monitoring/05-monitoring-setup.sh
-
-# Ver estado
-sudo ./06-utility/06-cluster.sh status
-```
-
-## 📋 Comandos del Script Maestro
 
 ```bash
 sudo ./06-utility/06-cluster.sh <comando> [opciones]
