@@ -8,16 +8,14 @@
 
 set -euo pipefail
 
+# Incluir logging utilities compartidas
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../06-utility/00-logging.sh"
+
 PROFILE_NAME="ebpf-blockchain"
 PROFILE_FILE="${BASH_SOURCE%/*}/lxc-profile.yaml"
 
-log_info() {
-    echo -e "\033[0;32m[INFO]\033[0m $1"
-}
 
-log_warn() {
-    echo -e "\033[1;33m[WARN]\033[0m $1"
-}
 
 # Verificar si el perfil ya existe
 if lxc profile show "${PROFILE_NAME}" &> /dev/null; then

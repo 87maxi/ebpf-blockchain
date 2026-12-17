@@ -8,29 +8,15 @@
 
 set -euo pipefail
 
+# Incluir logging utilities compartidas
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../06-utility/00-logging.sh"
+
 # Configuración
 BRIDGE_NAME="${LXC_BRIDGE:-lxdbr1}"
 BASE_IP="${LXC_NETWORK:-192.168.2}"
 GATEWAY="${LXC_GATEWAY:-192.168.2.1}"
 NETMASK="24"
-
-# Colores para output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
 
 # =============================================================================
 # Funciones de Red

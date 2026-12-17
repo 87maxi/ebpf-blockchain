@@ -8,17 +8,15 @@
 
 set -euo pipefail
 
+# Incluir logging utilities compartidas
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../06-utility/00-logging.sh"
+
 GRAFANA_PORT="${GRAFANA_PORT:-3000}"
 PROMETHEUS_PORT="${PROMETHEUS_PORT:-9090}"
 NUM_NODES="${LXC_NUM_NODES:-3}"
 
-log_info() {
-    echo -e "\033[0;32m[INFO]\033[0m $1"
-}
 
-log_warn() {
-    echo -e "\033[1;33m[WARN]\033[0m $1"
-}
 
 # =============================================================================
 # Funciones

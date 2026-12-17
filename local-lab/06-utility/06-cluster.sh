@@ -8,7 +8,10 @@
 
 set -euo pipefail
 
+# Incluir logging utilities compartidas
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/00-logging.sh"
+
 LAB_DIR="${LAB_DIR:-/home/maxi/Documentos/source/ebpf-blockchain/local-lab}"
 
 show_help() {
@@ -45,23 +48,23 @@ EOF
 # Funciones de gestión
 cluster_init() {
     local num_nodes="${1:-3}"
-    
+
     echo "=== Inicializando cluster eBPF ==="
     echo "Nodos: ${num_nodes}"
     echo ""
-    
-    log_info "Paso 1: Configurando red LXD..."
-    "${LAB_DIR}/01-network/01-network-setup.sh"
-    
+
+    log_info "Paso 1: Configurando red LXD... $LAB_DIR "
+    source "${LAB_DIR}/01-network/01-network-setup.sh"
+
     log_info "Paso 2: Aplicando perfil LXC..."
     "${LAB_DIR}/02-lxc-profile/02-lxc-profile-apply.sh"
-    
+
     log_info "Paso 3: Creando nodos..."
     LXC_NUM_NODES="${num_nodes}" "${LAB_DIR}/03-node-setup/03-node-setup.sh"
-    
+
     log_info "Paso 4: Configurando monitoreo..."
     "${LAB_DIR}/05-monitoring/05-monitoring-setup.sh"
-    
+
     echo ""
     log_info "=== Cluster inicializado exitosamente ==="
 }
@@ -69,51 +72,51 @@ cluster_init() {
 cluster_deploy() {
     local num_nodes="${1:-3}"
     local source_node="${2:-1}"
-    
+
     echo "=== Desplegando eBPF Node ==="
     echo "Nodos: ${num_nodes}, Nodo fuente: ${source_node}"
     echo ""
-    
+
     log_info "Compilando y distribuyendo binary..."
     LXC_NUM_NODES="${num_nodes}" LXC_NODE_SOURCE="${source_node}" \
         "${LAB_DIR}/04-build-deploy/04-build-deploy.sh"
-    
+
     echo ""
     log_info "=== Despliegue completado ==="
 }
 
 cluster_start() {
     local num_nodes="${1:-3}"
-    
+
     log_info "Iniciando todos los nodos..."
     for i in $(seq 1 "${num_nodes}"); do
         lxc start "ebpf-node-${i}"
         log_info "  ebpf-node-${i} iniciado"
     done
-    
+
     log_info "=== Todos los nodos iniciados ==="
 }
 
 cluster_stop() {
     local num_nodes="${1:-3}"
-    
+
     log_info "Deteniendo todos los nodos..."
     for i in $(seq 1 "${num_nodes}"); do
         lxc stop "ebpf-node-${i}"
         log_info "  ebpf-node-${i} detenido"
     done
-    
+
     log_info "=== Todos los nodos detenidos ==="
 }
 
 cluster_restart() {
     local num_nodes="${1:-3}"
-    
+
     log_info "Reiniciando cluster..."
     cluster_stop "${num_nodes}"
     sleep 5
     cluster_start "${num_nodes}"
-    
+
     log_info "=== Cluster reiniciado ==="
 }
 
@@ -121,7 +124,7 @@ cluster_status() {
     log_info "Estado del cluster LXC:"
     echo "----------------------------------------"
     lxc list
-    
+
     echo ""
     log_info "Estado de monitoreo:"
     docker ps --filter "name=ebpf-" 2>/dev/null || log_warn "Docker no disponible"
@@ -129,7 +132,7 @@ cluster_status() {
 
 cluster_logs() {
     local num_nodes="${1:-3}"
-    
+
     log_info "Logs de todos los nodos..."
     for i in $(seq 1 "${num_nodes}"); do
         echo ""
@@ -141,49 +144,49 @@ cluster_logs() {
 
 cluster_clean() {
     local num_nodes="${1:-3}"
-    
+
     echo "=== Limpiando cluster ==="
-    
+
     log_warn "Esto eliminará todos los nodos!"
     read -p "¿Está seguro? (s/n): " confirm
     if [ "${confirm}" != "s" ]; then
         echo "Cancelado"
         exit 0
     fi
-    
+
     log_info "Deteniendo contenedores Docker..."
     docker stop ebpf-prometheus ebpf-grafana 2>/dev/null || true
     docker rm ebpf-prometheus ebpf-grafana 2>/dev/null || true
     docker network rm ebpf-monitoring-network 2>/dev/null || true
-    
+
     log_info "Eliminando nodos LXC..."
     for i in $(seq 1 "${num_nodes}"); do
         lxc stop "ebpf-node-${i}" 2>/dev/null || true
         lxc delete "ebpf-node-${i}" 2>/dev/null || true
     done
-    
+
     log_info "=== Cluster limpiado ==="
 }
 
 cluster_rebuild() {
     local num_nodes="${1:-3}"
     local source_node="${2:-1}"
-    
+
     log_warn "Reconstruirá todo el cluster (eliminará nodos existentes)"
     read -p "¿Está seguro? (s/n): " confirm
     if [ "${confirm}" != "s" ]; then
         echo "Cancelado"
         exit 0
     fi
-    
+
     log_info "Limpiando cluster existente..."
     cluster_clean "${num_nodes}"
     sleep 3
-    
+
     log_info "Inicializando nuevo cluster..."
     cluster_init "${num_nodes}"
     cluster_deploy "${num_nodes}" "${source_node}"
-    
+
     log_info "=== Cluster reconstruido ==="
 }
 
@@ -194,7 +197,7 @@ cluster_rebuild() {
 main() {
     local command="${1:-help}"
     shift || true
-    
+
     case "${command}" in
         init)
             cluster_init "${1:-3}"

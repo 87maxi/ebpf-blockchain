@@ -8,6 +8,10 @@
 
 set -euo pipefail
 
+# Incluir logging utilities compartidas
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/../06-utility/00-logging.sh"
+
 # Configuración
 NUM_NODES="${LXC_NUM_NODES:-3}"
 BASE_IP="${LXC_NETWORK:-192.168.2}"
@@ -16,16 +20,9 @@ LXC_BRIDGE="${LXC_BRIDGE:-lxdbr1}"
 LXC_PROFILE="${LXC_PROFILE:-ebpf-blockchain}"
 UBUNTU_VERSION="${LXC_UBUNTU_VERSION:-24.04}"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-/home/maxi/Documentos/source/ebpf-blockchain}"
 
-log_info() {
-    echo -e "\033[0;32m[INFO]\033[0m $1"
-}
 
-log_warn() {
-    echo -e "\033[1;33m[WARN]\033[0m $1"
-}
 
 # =============================================================================
 # Funciones
