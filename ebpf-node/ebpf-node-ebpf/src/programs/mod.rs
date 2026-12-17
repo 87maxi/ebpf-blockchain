@@ -1,11 +1,9 @@
 //! Programs module for eBPF programs
 
-pub mod maps;
-pub mod xdp;
 pub mod kprobes;
+pub mod maps;
 pub mod ringbuf;
+pub mod xdp;
 
-pub use maps::*;
-pub use xdp::*;
-pub use kprobes::*;
-pub use ringbuf::*;
+// xdp, kprobes, and ringbuf modules are used internally but not re-exported
+// to avoid unused import warnings when they are not externally consumed

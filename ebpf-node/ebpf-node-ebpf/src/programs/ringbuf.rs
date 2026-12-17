@@ -5,6 +5,8 @@
 use aya_ebpf::maps::RingBuf;
 
 // Define the structure for latency events
+// NOTE: Currently unused but preserved for future implementation
+#[allow(dead_code)]
 #[repr(C)]
 pub struct LatencyEvent {
     pub source_ip: u32,
@@ -12,6 +14,8 @@ pub struct LatencyEvent {
 }
 
 // Define the structure for packet events
+// NOTE: Currently unused but preserved for future implementation
+#[allow(dead_code)]
 #[repr(C)]
 pub struct PacketEvent {
     pub source_ip: u32,
@@ -19,7 +23,11 @@ pub struct PacketEvent {
 }
 
 // Ringbuf for latency events
+// NOTE: Currently unused but preserved for future implementation
+#[allow(dead_code)]
 pub static LATENCY_RINGBUF: RingBuf = RingBuf::with_byte_size(1024 * 1024, 0);
 
 // Ringbuf for packet events
+// NOTE: Currently unused but preserved for future implementation
+#[allow(dead_code)]
 pub static PACKET_RINGBUF: RingBuf = RingBuf::with_byte_size(1024 * 1024, 0);
