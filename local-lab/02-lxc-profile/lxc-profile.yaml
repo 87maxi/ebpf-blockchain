@@ -1,0 +1,38 @@
+#!/bin/bash
+# =============================================================================
+# Script: 02-lxc-profile-setup.sh
+# Descripción: Configuración de perfiles LXC para la POC eBPF Blockchain
+# Autor: eBPF Blockchain Team
+# Fecha: 2026-12-17
+# =============================================================================
+
+set -euo pipefail
+
+# Perfil de LXC para nodos eBPF (con privilegios necesarios para eBPF)
+EBPF_PROFILE_NAME="ebpf-blockchain"
+
+# Configuración del perfil
+cat <<EOF > "${EBPF_PROFILE_NAME}.yaml"
+config:
+  security.privileged: "true"
+  limits.memory.swap: "false"
+  limits.cpu: "2"
+  limits.memory: "4GiB"
+  raw.lxc: |
+    lxc.apparmor.profile: unconfined
+    lxc.sysctl.net.ipv4.ip_forward = 1
+devices:
+  eth0:
+    name: eth0
+    network: lxdbr1
+    type: nic
+  log:
+    path: /var/log/ebpf-blockchain
+    pool: default
+    type: disk
+  systemd:
+    path: /
+    type: systemd
+EOF
+
+echo "Perfil ${EBPF_PROFILE_NAME} generado"
