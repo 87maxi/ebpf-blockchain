@@ -13,7 +13,7 @@ use ark_poly::{
     Radix2EvaluationDomain,
 };
 use ark_poly_commit::
-    PolynomialCommitment,
+    PolynomialCommitment
     KZG10,
     SRS,
     GenericSRS,

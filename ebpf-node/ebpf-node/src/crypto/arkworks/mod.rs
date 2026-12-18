@@ -74,7 +74,6 @@ pub use curve::{
     CurveExtensions,
 };
 
-// SNARK setup
 pub use curve::{
     SnarkSetupParams,
     Groth16Setup,
@@ -148,7 +147,6 @@ pub use snark::{
     Groth16Proof,
     Groth16ProvingKey,
     Groth16VerifyingKey,
-    Groth16Setup,
     Groth16ProofGenerator,
     Groth16ProofVerifier,
     Groth16Snark,

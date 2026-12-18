@@ -7,20 +7,26 @@
 //! - api/: API response types
 
 // Re-export types from submodules
-pub mod types;
+// types moved to config/types
+// pub mod types;
 
 // Re-export state
-pub mod state;
+// state moved to config/state
+// pub mod state;
 
 // Legacy compatibility - re-export main types from old location
-pub use state::NodeState;
-pub use types::{Block, Checkpoint, NetworkMessage, SignedVote, SlashingEvent, Transaction, Vote};
-pub use types::{
+// Temporarily removed: state module
+// pub use state::NodeState;
+// types moved
+// pub use types::{Block, Checkpoint, NetworkMessage, SignedVote, SlashingEvent, Transaction, Vote};
+// types moved
+// pub use types::{
     BlockListResponse, BlockSummary, ErrorResponse, HealthResponse, NodeInfoResponse, PeerDetail,
     PeerListResponse, SecurityActionResponse, SecurityListResponse, TransactionCreateResponse,
     TransactionGetResponse,
 };
-pub use types::{CHECKPOINT_INTERVAL, NONCE_KEY_PREFIX, NONCE_MAX_AGE_SECS, PROCESSED_TX_PREFIX};
+// types moved
+// pub use types::{CHECKPOINT_INTERVAL, NONCE_KEY_PREFIX, NONCE_MAX_AGE_SECS, PROCESSED_TX_PREFIX};
 
 // Configuration types
 use libp2p::Multiaddr;

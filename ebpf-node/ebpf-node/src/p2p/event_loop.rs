@@ -237,7 +237,7 @@ async fn handle_swarm_event(
         }
         SwarmEvent::IncomingConnection { send_back_addr, .. } => {
             if let Some(ip) = get_ip_from_multiaddr(&send_back_addr) {
-                debug!("Incoming connection from IP: {}", ip);
+                ebpf_debug!("Incoming connection from IP: {}", ip);
             }
         }
         SwarmEvent::Behaviour(MyBehaviourEvent::Mdns(mdns::Event::Discovered(list))) => {
@@ -425,8 +425,10 @@ fn cleanup_stale_consensus_markers(node_state: &NodeState) {
 
 /// Debug macro for internal use
 #[macro_export]
-macro_rules! debug {
+// #![allow(clippy::too_many_lines)]
+// Renamed to avoid conflict with tracing::debug
+macro_rules! ebpf_debug {
     ($($arg:tt)*) => {
-        tracing::debug!($($arg)*)
+        tracing::ebpf_debug!($($arg)*)
     };
 }
