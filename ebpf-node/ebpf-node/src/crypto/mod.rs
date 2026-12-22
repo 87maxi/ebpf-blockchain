@@ -3,6 +3,8 @@
 //! Implementación completa de criptografía para el blockchain eBPF:
 //! - FHE (Fully Homomorphic Encryption) para privacidad P2P
 //! - ZK-SNARK (arkworks) para pruebas de conocimiento cero
+//! - Merkle Trees para inclusion proofs
+//! - Poseidon Hash para circuitos ZK
 //! - Hashing BLAKE3 para integridad verificable
 
 pub mod fhe;
@@ -15,6 +17,8 @@ pub mod threshold;
 pub mod security;
 pub mod arkworks;
 pub mod hash;
+pub mod merkle;
+pub mod poseidon;
 
 // Re-exports
 pub use fhe::FheEngine;
@@ -30,3 +34,9 @@ pub use arkworks::*;
 
 // Hash exports
 pub use hash::{Blake3Hasher, Hashable};
+
+// Merkle Tree exports
+pub use merkle::{IncrementalMerkleTree, MerkleProof, MerkleCircuitWitness};
+
+// Poseidon exports
+pub use poseidon::{poseidon_hash, PoseidonInput, PoseidonGadget};
