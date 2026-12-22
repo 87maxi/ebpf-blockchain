@@ -2,7 +2,7 @@
 // P3-2: Test Suite - Unit Tests for Security and Consensus
 // ============================================================================
 
-use crate::config::node::{Transaction, Vote, Block, CHECKPOINT_INTERVAL, get_current_timestamp};
+use crate::config::{Transaction, Vote, Block, Checkpoint, SlashingEvent, CHECKPOINT_INTERVAL, get_current_timestamp};
 use crate::security::replay::ReplayProtection;
 use crate::security::sybil::SybilProtection;
 use crate::security::eclipse::EclipseProtection;
@@ -12,9 +12,21 @@ use std::sync::Arc;
 use std::net::Ipv4Addr;
 use ed25519_dalek::{Signer, VerifyingKey, SigningKey};
 
-// ---------------------------------------------------------------------------
-// Replay Protection Tests
-// ---------------------------------------------------------------------------
+// ============================================================================
+// Test Modules
+// ============================================================================
+
+pub mod integration;
+pub mod e2e;
+pub mod coverage;
+pub mod benchmarks;
+
+// ============================================================================
+// Main Test Suite
+// ============================================================================
+
+// ... (existing tests continue below)
+
 
 #[cfg(test)]
 mod replay_protection_tests {
@@ -442,7 +454,7 @@ mod signature_tests {
 
 #[cfg(test)]
 mod consensus_tests {
-    use crate::config::node::CHECKPOINT_INTERVAL;
+    use crate::config::CHECKPOINT_INTERVAL;
 
     #[test]
     fn test_quorum_calculation() {
