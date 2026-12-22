@@ -1,20 +1,9 @@
-//! FHE Crypto Module - PoC de Red
+//! Crypto Module - FHE, ZK-SNARK y Hashing
 //!
-//! Fully Homomorphic Encryption implementation using RLWE (Ring-LWE)
-//! Investigación de privacidad en mensajes P2P y consenso
-//!
-//! # Features
-//! - Encriptación/Desencriptación de mensajes P2P
-//! - Votos encriptados para consenso anónimo
-//! - Operaciones homomórficas básicas (Add, Mul)
-//! - Threshold decryption (multi-party)
-//! - Proxy re-encryption
-//! - Security hardening
-//!
-//! # Parámetros de PoC
-//! - Polynomial degree: 1024
-//! - Coefficient modulus: 2^50
-//! - Security level: 80 bits
+//! Implementación completa de criptografía para el blockchain eBPF:
+//! - FHE (Fully Homomorphic Encryption) para privacidad P2P
+//! - ZK-SNARK (arkworks) para pruebas de conocimiento cero
+//! - Hashing BLAKE3 para integridad verificable
 
 pub mod fhe;
 pub mod keygen;
@@ -25,6 +14,7 @@ pub mod types;
 pub mod threshold;
 pub mod security;
 pub mod arkworks;
+pub mod hash;
 
 // Re-exports
 pub use fhe::FheEngine;
@@ -37,3 +27,6 @@ pub use security::{SecureRng, OperationTimer, constant_time_compare};
 
 // arkworks re-exports
 pub use arkworks::*;
+
+// Hash exports
+pub use hash::{Blake3Hasher, Hashable};
