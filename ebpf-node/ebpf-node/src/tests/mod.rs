@@ -20,6 +20,8 @@ pub mod integration;
 pub mod e2e;
 pub mod coverage;
 pub mod benchmarks;
+pub mod audit_fix_tests; // Tests for audit corrections (Fases 1-4)
+pub mod optimization_benchmarks; // Benchmarks for optimization validation (Fase 4)
 
 // ============================================================================
 // Main Test Suite
