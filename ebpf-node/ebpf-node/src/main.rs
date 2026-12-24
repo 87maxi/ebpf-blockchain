@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use config::cli::{Opt, load_saved_peers, save_peers, get_bootstrap_peers_from_env, get_ip_from_multiaddr};
-use config::node::{NodeState, NodeConfig};
+use config::{NodeState, NodeConfig, Block, Transaction, METRICS_FALLBACK_PORTS, RPC_FALLBACK_PORTS};
 use clap::Parser;
 use db::rocksdb::init_db;
 use db::backup::schedule_backups;
@@ -144,17 +144,18 @@ async fn main() -> anyhow::Result<()> {
     {
         let local_peer_id_for_genesis = swarm.local_peer_id().to_string();
         let latest_height: Option<u64> = db.get(b"latest_height".as_ref())
-            .ok().flatten()
+            .ok()
+            .flatten()
             .and_then(|v| bincode::deserialize(&v).ok());
-            
-        if latest_height.is_none() || latest_height.unwrap() == 0 {
+
+        if latest_height.is_none() || latest_height.unwrap_or(0) == 0 {
             info!("Initializing genesis block...");
             let genesis_timestamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs();
-            
-            let genesis_block = crate::config::node::Block {
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+
+            let genesis_block = Block {
                 height: 0,
                 hash: String::new(), // Will be computed
                 parent_hash: "0x0".to_string(),
@@ -164,17 +165,25 @@ async fn main() -> anyhow::Result<()> {
                 quorum_votes: 0,
                 total_validators: 0,
             };
-            
+
             // Compute hash for genesis block
             let genesis_hash = genesis_block.compute_hash();
-            let genesis_block = crate::config::node::Block {
+            let genesis_block = Block {
                 hash: genesis_hash.clone(),
                 ..genesis_block
             };
-            
+
             let genesis_key = format!("block:0");
-            db.put(genesis_key.as_bytes(), bincode::serialize(&genesis_block).unwrap()).unwrap();
-            db.put(b"latest_height".as_ref(), bincode::serialize(&0u64).unwrap()).unwrap();
+            let genesis_serialized = bincode::serialize(&genesis_block)
+                .map_err(|e| anyhow::anyhow!("Genesis: Failed to serialize block: {}", e))?;
+            db.put(genesis_key.as_bytes(), &genesis_serialized)
+                .map_err(|e| anyhow::anyhow!("Genesis: Failed to put genesis block: {}", e))?;
+            
+            let latest_height_serialized = bincode::serialize(&0u64)
+                .map_err(|e| anyhow::anyhow!("Genesis: Failed to serialize height: {}", e))?;
+            db.put(b"latest_height".as_ref(), &latest_height_serialized)
+                .map_err(|e| anyhow::anyhow!("Genesis: Failed to put latest height: {}", e))?;
+            
             info!("Genesis block initialized: hash={}", genesis_hash);
         }
     }
@@ -294,11 +303,11 @@ async fn main() -> anyhow::Result<()> {
     }
     
     // Setup ports from environment
-    let metrics_port = config::node::get_port_from_env("METRICS_PORT", 9090);
-    let rpc_port = config::node::get_port_from_env("RPC_PORT", 8080);
-    let ws_port = config::node::get_port_from_env("WS_PORT", 9092);
-    let network_p2p_port = config::node::get_port_from_env("NETWORK_P2P_PORT", 50000);
-    
+    let metrics_port = config::get_port_from_env("METRICS_PORT", config::DEFAULT_METRICS_PORT);
+    let rpc_port = config::get_port_from_env("RPC_PORT", config::DEFAULT_RPC_PORT);
+    let ws_port = config::get_port_from_env("WS_PORT", config::DEFAULT_WS_PORT);
+    let network_p2p_port = config::get_port_from_env("NETWORK_P2P_PORT", config::DEFAULT_P2P_PORT);
+
     info!("Port configuration - Metrics: {}, RPC: {}, WS: {}, P2P: {}",
         metrics_port, rpc_port, ws_port, network_p2p_port);
     
@@ -393,7 +402,7 @@ async fn main() -> anyhow::Result<()> {
             }
         } else {
             warn!("Failed to bind Prometheus metrics to {}. Trying fallback ports...", bind_addr);
-            for fallback_port in [9091, 9092, 8080, 3000] {
+            for fallback_port in METRICS_FALLBACK_PORTS {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
                     info!("Prometheus metrics server listening on {} (fallback)", fallback_addr);
@@ -403,7 +412,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     });
-    
+
     // Spawn REST API server (port 9091)
     let rpc_port_clone = rpc_port;
     tokio::spawn(async move {
@@ -415,7 +424,7 @@ async fn main() -> anyhow::Result<()> {
             }
         } else {
             warn!("Failed to bind REST API to {}. Trying fallback ports...", bind_addr);
-            for fallback_port in [9092, 8080, 3000, 8081] {
+            for fallback_port in RPC_FALLBACK_PORTS {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
                     info!("REST API server listening on {} (fallback)", fallback_addr);

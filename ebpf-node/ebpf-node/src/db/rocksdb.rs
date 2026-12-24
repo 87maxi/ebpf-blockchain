@@ -78,7 +78,7 @@ pub fn init_db() -> anyhow::Result<Arc<DB>> {
     let mut db_opts = Options::default();
     db_opts.create_if_missing(true);
     db_opts.set_max_open_files(1000);
-    
+
     match DB::open(&db_opts, &db_path) {
         Ok(db) => {
             info!("RocksDB opened successfully at {}", db_path);
@@ -88,8 +88,8 @@ pub fn init_db() -> anyhow::Result<Arc<DB>> {
             error!("Failed to open RocksDB at {}: {}", db_path, e);
             error!("Attempting recovery...");
             // Try to recover from backup
-            let backup_path = format!("/var/lib/ebpf-blockchain/backups/{}/latest",
-                hostname_from_path(&db_path));
+            let hostname = hostname_from_path(&db_path);
+            let backup_path = format!("/var/lib/ebpf-blockchain/backups/{}/latest", hostname);
             if std::path::Path::new(&backup_path).exists() {
                 warn!("Found backup at {}, attempting recovery", backup_path);
                 // Copy from backup
@@ -98,14 +98,20 @@ pub fn init_db() -> anyhow::Result<Arc<DB>> {
                     .output()
                 {
                     info!("Recovery from backup successful");
-                    Ok(Arc::new(DB::open(&Options::default(), &db_path).unwrap()))
+                    DB::open(&Options::default(), &db_path)
+                        .map(|db| Arc::new(db))
+                        .map_err(|e| anyhow::anyhow!("Recovery: Failed to open recovered DB: {}", e))
                 } else {
                     error!("Recovery failed. Using empty database.");
-                    Ok(Arc::new(DB::open_default(&db_path).unwrap()))
+                    DB::open_default(&db_path)
+                        .map(|db| Arc::new(db))
+                        .map_err(|e| anyhow::anyhow!("Fallback: Failed to open default DB: {}", e))
                 }
             } else {
                 error!("No backup found. Using empty database.");
-                Ok(Arc::new(DB::open_default(&db_path).unwrap()))
+                DB::open_default(&db_path)
+                    .map(|db| Arc::new(db))
+                    .map_err(|e| anyhow::anyhow!("Fallback: Failed to open default DB: {}", e))
             }
         }
     }

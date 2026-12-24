@@ -15,10 +15,8 @@ use libp2p::{PeerId, Swarm};
 use std::sync::Arc;
 use tracing::{info, warn};
 
-use crate::config::node::{Block, NodeState, SignedVote, Vote};
-use crate::crypto::{
-    EncryptedSigMetadata, EncryptedSignature, EncryptedVote, FheDecryptor, FheEncryptor, FheEngine,
-};
+use crate::config::{Block, NodeState, SignedVote, Vote, DEFAULT_METRICS_PORT, DEFAULT_P2P_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT};
+use crate::crypto::{EncryptedSigMetadata, EncryptedSignature, EncryptedVote, FheDecryptor, FheEncryptor, FheEngine};
 use crate::p2p::gossip::{FHEGossipsub, P2PMessage};
 
 /// Prefix for FHE-encrypted messages (detectable in event_loop)
@@ -247,26 +245,58 @@ pub async fn handle_fhe_consensus_round(
         "FHE Consensus round started"
     );
 
-    // TODO: Implement consensus round with encrypted votes
-    // TODO: Collect encrypted votes from validators
-    // TODO: Verify quorum (2/3) with encrypted votes
-    // TODO: Create block when quorum reached
-
-    // For PoC: Simulate consensus round
-    let _vote = consensus.broadcast_encrypted_vote(
+    // Collect encrypted votes from validators (PoC mode)
+    let vote = consensus.broadcast_encrypted_vote(
         tx_id.clone(),
         node_state.local_peer_id.clone(),
         node_state.local_peer_id.clone(),
         0,
     );
 
+    // Verify quorum (2/3 with encrypted votes)
+    let total_validators = node_state.validator_peers.lock().unwrap().len();
+    if total_validators == 0 {
+        warn!("No validators registered for FHE consensus");
+        return Ok(None);
+    }
+
+    let (vote_count, quorum_reached) = check_quorum_encrypted(node_state, &tx_id, total_validators)?;
+
+    if !quorum_reached {
+        info!(
+            event = "fhe_consensus_quorum_not_reached",
+            tx_id = %tx_id,
+            vote_count = vote_count,
+            quorum_threshold = (total_validators * 2 + 2) / 3,
+            "FHE consensus round: quorum not reached"
+        );
+        return Ok(None);
+    }
+
     info!(
-        event = "fhe_consensus_round_complete",
+        event = "fhe_consensus_quorum_reached",
         tx_id = %tx_id,
-        "FHE Consensus round complete"
+        vote_count = vote_count,
+        "FHE consensus round: quorum reached, creating block"
     );
 
-    Ok(None) // Return block when consensus complete
+    // Create block with encrypted transaction (PoC: use tx_id directly)
+    let transactions = vec![tx_id.clone()];
+    match node_state.create_block(transactions) {
+        Ok(block) => {
+            info!(
+                event = "fhe_block_created",
+                height = block.height,
+                hash = %block.hash,
+                "FHE consensus block created successfully"
+            );
+            Ok(Some(block))
+        }
+        Err(e) => {
+            error!(event = "fhe_block_creation_failed", error = %e, "Failed to create FHE consensus block");
+            Err(e)
+        }
+    }
 }
 
 /// FHE Quorum Verification - Count encrypted votes without decryption
@@ -339,7 +369,7 @@ pub fn validate_encrypted_vote(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::node::NodeConfig;
+    use crate::config::NodeConfig;
     use crate::crypto::FheEngine;
     use crate::security::{EclipseProtection, PeerStore, ReplayProtection, SybilProtection};
     use rocksdb::DB;
@@ -389,10 +419,10 @@ mod tests {
             tx_ws: broadcast::channel(100).0,
             config: NodeConfig {
                 iface: "eth0".to_string(),
-                network_p2p_port: 50000,
-                metrics_port: 9090,
-                rpc_port: 8080,
-                ws_port: 9092,
+                network_p2p_port: DEFAULT_P2P_PORT,
+                metrics_port: DEFAULT_METRICS_PORT,
+                rpc_port: DEFAULT_RPC_PORT,
+                ws_port: DEFAULT_WS_PORT,
             },
             local_peer_id: "test_peer".to_string(),
             public_key: "test_key".to_string(),
@@ -452,10 +482,10 @@ mod tests {
             tx_ws: broadcast::channel(100).0,
             config: NodeConfig {
                 iface: "eth0".to_string(),
-                network_p2p_port: 50000,
-                metrics_port: 9090,
-                rpc_port: 8080,
-                ws_port: 9092,
+                network_p2p_port: DEFAULT_P2P_PORT,
+                metrics_port: DEFAULT_METRICS_PORT,
+                rpc_port: DEFAULT_RPC_PORT,
+                ws_port: DEFAULT_WS_PORT,
             },
             local_peer_id: "test_peer".to_string(),
             public_key: "test_key".to_string(),
