@@ -4,7 +4,7 @@ use libp2p::PeerId;
 use rocksdb::DB;
 use tracing::{warn, info};
 
-use crate::config::node::{NONCE_KEY_PREFIX, PROCESSED_TX_PREFIX};
+use crate::config::{NONCE_KEY_PREFIX, PROCESSED_TX_PREFIX};
 
 /// Replay protection using nonce tracking and timestamp validation
 /// Stores nonces per sender in RocksDB to prevent replay attacks

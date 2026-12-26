@@ -7,7 +7,7 @@ use aya::Ebpf;
 use libp2p::{gossipsub, swarm::Swarm, PeerId};
 use tracing::{info, warn};
 
-use crate::config::node::{get_current_timestamp, NodeState, Vote, CHECKPOINT_INTERVAL};
+use crate::config::{get_current_timestamp, NodeState, Vote, CHECKPOINT_INTERVAL};
 use crate::metrics::prometheus::*;
 use crate::p2p::behaviour::MyBehaviour;
 

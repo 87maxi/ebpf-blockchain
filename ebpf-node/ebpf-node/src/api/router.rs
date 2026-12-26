@@ -1,8 +1,8 @@
 use axum::{Router, routing::{get, post, put}};
 use std::sync::Arc;
 
-use crate::config::node::NodeState;
-use crate::config::node::Transaction;
+use crate::config::NodeState;
+use crate::config::Transaction;
 use tokio::sync::{broadcast, mpsc};
 
 pub fn create_router(

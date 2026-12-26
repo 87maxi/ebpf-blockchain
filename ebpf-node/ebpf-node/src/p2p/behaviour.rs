@@ -1,7 +1,7 @@
 use libp2p::{gossipsub, identify, mdns, request_response, kad};
 use libp2p::swarm::NetworkBehaviour;
 
-use crate::config::node::{SyncRequest, SyncResponse};
+use crate::config::{SyncRequest, SyncResponse};
 
 /// The behaviour struct combining all P2P protocols.
 /// The `NetworkBehaviour` derive macro automatically generates the `MyBehaviourEvent` enum.

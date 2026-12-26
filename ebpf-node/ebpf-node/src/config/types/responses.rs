@@ -1,7 +1,36 @@
 //! API response types module
 //! Contains all API response structures
 
+use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
+
+// =============================================================================
+// Network & Gossip Configuration
+// =============================================================================
+
+/// Network configuration response
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct NetworkConfigResponse {
+    pub bootnodes: Vec<String>,
+    pub listen_address: String,
+    pub max_peers: usize,
+    pub gossipsub_enabled: bool,
+    pub gossipsub_params: GossipsubParams,
+}
+
+/// Gossipsub parameters
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct GossipsubParams {
+    pub fanout_ttl: u64,
+    pub heartbeat_interval: u64,
+    pub gossip_lazy: bool,
+    pub history_length: usize,
+    pub history_gossip: usize,
+}
+
+// =============================================================================
+// Node Info Response
+// =============================================================================
 
 /// Node info response
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -30,6 +59,8 @@ pub struct PeerListResponse {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PeerDetail {
     pub peer_id: String,
+    #[serde(with = "hex")]
+    pub peer_id_bytes: [u8; 32],
     pub address: String,
     pub transport: String,
     pub latency_ms: f64,
@@ -39,6 +70,10 @@ pub struct PeerDetail {
     pub messages_sent: u64,
     pub messages_received: u64,
 }
+
+// =============================================================================
+// Transaction Responses
+// =============================================================================
 
 /// Transaction create response
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -54,7 +89,8 @@ pub struct TransactionCreateResponse {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TransactionGetResponse {
     pub id: String,
-    pub hash: String,
+    #[serde(with = "hex")]
+    pub hash: [u8; 32],
     pub data: String,
     pub nonce: u64,
     pub status: String,
@@ -63,12 +99,31 @@ pub struct TransactionGetResponse {
     pub timestamp: u64,
 }
 
+// =============================================================================
+// Block Responses
+// =============================================================================
+
 /// Block list response
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct BlockListResponse {
     pub blocks: Vec<BlockSummary>,
     pub total: usize,
 }
+
+/// Block summary
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct BlockSummary {
+    pub height: u64,
+    pub hash: String,
+    pub proposer: String,
+    pub timestamp: u64,
+    pub transactions: usize,
+    pub total_validators: usize,
+}
+
+// =============================================================================
+// Security Responses
+// =============================================================================
 
 /// Security list response
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -95,6 +150,10 @@ pub struct SecurityActionResponse {
     pub action: String,
 }
 
+// =============================================================================
+// Health & Sync Responses
+// =============================================================================
+
 /// Health response
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct HealthResponse {
@@ -112,6 +171,20 @@ pub struct HealthChecks {
     pub network: String,
     pub consensus: String,
 }
+
+/// Sync request
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncRequest;
+
+/// Sync response
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncResponse {
+    pub transactions: Vec<Transaction>,
+}
+
+// =============================================================================
+// Error Response
+// =============================================================================
 
 /// Error response
 #[derive(Serialize, Deserialize, Clone, Debug)]

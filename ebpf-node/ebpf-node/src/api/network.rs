@@ -2,7 +2,7 @@ use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extra
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::config::node::{NodeState, PeerListResponse, PeerDetail, NetworkConfigResponse, GossipsubParams, format_iso_timestamp, get_current_timestamp, Transaction, SyncResponse};
+use crate::config::{NodeState, PeerListResponse, PeerDetail, NetworkConfigResponse, GossipsubParams, format_iso_timestamp, get_current_timestamp, Transaction, SyncResponse};
 use crate::config::cli::get_ip_from_multiaddr;
 
 /// GET /api/v1/network/peers - Connected peers list

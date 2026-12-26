@@ -7,7 +7,7 @@ use aya::Ebpf;
 use libp2p::{gossipsub, swarm::Swarm, PeerId};
 use tracing::{error, info};
 
-use crate::config::node::NodeState;
+use crate::config::NodeState;
 use crate::metrics::prometheus::*;
 use crate::p2p::behaviour::MyBehaviour;
 

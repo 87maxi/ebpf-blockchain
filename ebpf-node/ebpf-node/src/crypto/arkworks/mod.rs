@@ -12,6 +12,7 @@ pub mod curve;
 pub mod poly;
 pub mod constraints;
 pub mod snark;
+pub mod circuits;
 
 // =============================================================================
 // Re-exports Principales
@@ -109,23 +110,23 @@ pub use poly::{
 // R1CS Circuit Exports (Phase 4)
 // =============================================================================
 
-// Transaction circuit
+// Transaction circuit - use aliased names to avoid conflicts with config::types::Transaction
 pub use constraints::{
-    Transaction,
+    Transaction as CircuitTransaction,
     TransactionWitness,
     TransactionCircuit,
 };
 
-// Vote circuit
+// Vote circuit - use aliased names to avoid conflicts with config::types::Vote
 pub use constraints::{
-    Vote,
+    Vote as CircuitVote,
     VoteWitness,
     VoteCircuit,
 };
 
-// Block circuit
+// Block circuit - use aliased names to avoid conflicts with config::types::Block
 pub use constraints::{
-    Block,
+    Block as CircuitBlock,
     BlockWitness,
     BlockCircuit,
 };

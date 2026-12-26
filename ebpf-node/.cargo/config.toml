@@ -1,2 +1,6 @@
 [target."cfg(all())"]
 runner = "sudo -E"
+
+[build]
+# Use nightly toolchain for eBPF compilation with panic=abort
+rustflags = ["-C", "panic=abort"]

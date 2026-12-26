@@ -15,7 +15,7 @@ use libp2p::{
     PeerId,
 };
 
-use crate::config::node::{SyncRequest, SyncResponse};
+use crate::config::{SyncRequest, SyncResponse};
 use crate::p2p::behaviour::MyBehaviour;
 
 /// GossipSub topic with namespace for versioning and network isolation.

@@ -2,7 +2,7 @@ use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extra
 use std::sync::Arc;
 use std::collections::HashSet;
 
-use crate::config::node::{NodeState, Transaction, TransactionCreateResponse, TransactionGetResponse, tx_create_error, tx_get_error, format_iso_timestamp, get_current_timestamp};
+use crate::config::{NodeState, Transaction, TransactionCreateResponse, TransactionGetResponse, tx_create_error, tx_get_error, format_iso_timestamp, get_current_timestamp};
 use crate::metrics::prometheus::{TRANSACTIONS_REPLAY_REJECTED, TRANSACTIONS_PROCESSED, TRANSACTIONS_BY_TYPE};
 use tracing::{warn, info};
 

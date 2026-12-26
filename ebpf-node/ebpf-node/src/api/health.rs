@@ -1,8 +1,8 @@
 use axum::{extract::State, Json, http::StatusCode, response::IntoResponse};
 use std::sync::Arc;
 
-use crate::config::node::{HealthResponse, HealthChecks};
-use crate::config::node::NodeState;
+use crate::config::{HealthResponse, HealthChecks};
+use crate::config::NodeState;
 
 /// GET /health - Health check endpoint
 pub async fn health_handler(State(state): State<Arc<NodeState>>) -> impl IntoResponse {

@@ -1,8 +1,8 @@
 use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extract::Json as ExtractJson};
 use std::sync::Arc;
 
-use crate::config::node::{SecurityListResponse, SecurityEntry, SecurityActionResponse, get_current_timestamp, security_action_error};
-use crate::config::node::NodeState;
+use crate::config::{SecurityListResponse, SecurityEntry, SecurityActionResponse, get_current_timestamp, security_action_error};
+use crate::config::NodeState;
 
 /// GET /api/v1/security/blacklist - Get blacklist
 pub async fn security_blacklist_get_handler(

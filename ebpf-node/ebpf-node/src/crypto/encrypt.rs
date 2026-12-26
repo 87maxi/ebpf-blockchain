@@ -5,7 +5,7 @@
 use crate::crypto::fhe::{FheEngine, FheError};
 use crate::crypto::types::{EncryptedP2PMessage, EncryptedVote, EncryptedString, EncryptedPayload, EncryptedUint64, EncryptedSignature};
 use crate::p2p::gossip::P2PMessage;
-use crate::config::node::Vote;
+use crate::config::Vote;
 use serde::{Serialize, Deserialize};
 
 /// FHE Encryptor

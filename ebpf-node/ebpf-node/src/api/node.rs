@@ -1,7 +1,7 @@
 use axum::{extract::State, Json, http::StatusCode, response::IntoResponse};
 use std::sync::Arc;
 
-use crate::config::node::{NodeInfoResponse, NodeState};
+use crate::config::{NodeInfoResponse, NodeState};
 use crate::metrics::prometheus::{PEERS_CONNECTED, BLOCKS_PROPOSED, TRANSACTIONS_PROCESSED};
 
 /// GET /api/v1/node/info - Node information

@@ -102,32 +102,87 @@ pub struct BlockSignature {
 // =============================================================================
 
 /// Bloque completo con cabecera, transacciones, firmas y nullifiers
+/// Mantiene campos directamente accesibles para backward compatibility
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
-    /// Cabecera del bloque
-    pub header: BlockHeader,
+    /// Altura del bloque
+    pub height: u64,
+    /// Hash del bloque (hex string)
+    #[serde(default)]
+    pub hash: String,
+    /// Hash del bloque anterior
+    #[serde(default)]
+    pub parent_hash: String,
+    /// Validador que propuso el bloque
+    #[serde(default)]
+    pub proposer: String,
+    /// Timestamp de creación en Unix epoch
+    #[serde(default)]
+    pub timestamp: u64,
     /// Transacciones incluidas en el bloque
     pub transactions: Vec<Transaction>,
     /// Firmas de validación (PreVote + PreCommit)
+    #[serde(default)]
     pub signatures: Vec<BlockSignature>,
     /// Nullifiers para防止 replay (ZK)
+    #[serde(default)]
     pub nullifiers: Vec<[u8; 32]>,
+    /// Número total de validadores en la red
+    #[serde(default)]
+    pub total_validators: usize,
+    /// Votos de quorum recibidos
+    #[serde(default)]
+    pub quorum_votes: u64,
+    // Header interna para operaciones avanzadas (opcional)
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub header: Option<BlockHeader>,
 }
 
 impl Block {
-    /// Crear nuevo bloque
-    pub fn new(header: BlockHeader, transactions: Vec<Transaction>) -> Self {
+    /// Crear nuevo bloque con todos los campos necesarios
+    pub fn new(
+        height: u64,
+        parent_hash: String,
+        proposer: String,
+        timestamp: u64,
+        total_validators: usize,
+        transactions: Vec<Transaction>,
+    ) -> Self {
+        let hash = Self::compute_initial_hash(height, &parent_hash, &proposer, timestamp);
+        
         Self {
-            header,
+            height,
+            hash,
+            parent_hash,
+            proposer,
+            timestamp,
             transactions,
             signatures: vec![],
             nullifiers: vec![],
+            total_validators,
+            quorum_votes: 0,
+            header: None,
         }
     }
 
-    /// Calcular hash completo del bloque (hash del header)
-    pub fn compute_block_hash(&self) -> [u8; 32] {
-        self.header.compute_hash()
+    /// Calcular hash inicial del bloque
+    fn compute_initial_hash(height: u64, parent_hash: &str, proposer: &str, timestamp: u64) -> String {
+        let mut hasher = Hasher::new();
+        hasher.update(height.to_string().as_bytes());
+        hasher.update(parent_hash.as_bytes());
+        hasher.update(proposer.as_bytes());
+        hasher.update(timestamp.to_string().as_bytes());
+        format!("0x{:x}", hasher.finalize().as_bytes())
+    }
+
+    /// Calcular hash completo del bloque (hash del header si existe, sino calcular desde campos)
+    pub fn compute_block_hash(&self) -> String {
+        if let Some(ref header) = self.header {
+            format!("0x{:x}", header.compute_hash())
+        } else {
+            Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
+        }
     }
 
     /// Verificar integridad del bloque
@@ -136,7 +191,7 @@ impl Block {
         let mut nullifier_set = HashSet::new();
         for nullifier in &self.nullifiers {
             if !nullifier_set.insert(nullifier) {
-                bail!("Duplicate nullifier detected at height {}", self.header.height);
+                bail!("Duplicate nullifier detected at height {}", self.height);
             }
         }
 
@@ -145,12 +200,18 @@ impl Block {
             tx.verify()?;
         }
 
-        // 3. Verificar prev_hash apunta a bloque existente (verificado en DB)
-        // (esto se hace en el nivel de storage, no aquí)
-
-        // 4. Verificar que el número de validadores es consistente
-        if self.header.total_validators == 0 {
+        // 3. Verificar que el número de validadores es consistente
+        if self.total_validators == 0 {
             bail!("Invalid total_validators: must be > 0");
+        }
+
+        // 4. Verificar timestamp no es futuro
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if self.timestamp > now + 300 { // 5 minutos de tolerancia
+            bail!("Block timestamp is in the future");
         }
 
         Ok(())
@@ -166,7 +227,17 @@ impl Block {
         self.nullifiers.push(nullifier);
     }
 
-    /// Calcular tx_root (Merkle root de transacciones)
+    /// Actualizar votos de quorum
+    pub fn add_quorum_vote(&mut self) {
+        self.quorum_votes += 1;
+    }
+
+    /// Verificar si tiene quorum suficiente
+    pub fn has_quorum(&self) -> bool {
+        self.quorum_votes > (self.total_validators as u64 * 2) / 3
+    }
+
+    /// Calcular tx_root (Merkle root simplificado de transacciones)
     pub fn compute_tx_root(&self) -> [u8; 32] {
         if self.transactions.is_empty() {
             return [0u8; 32];
@@ -183,7 +254,7 @@ impl Block {
     /// Calcular merkle_root de todos los datos del bloque
     pub fn compute_merkle_root(&self) -> [u8; 32] {
         let mut hasher = Hasher::new();
-        
+
         // Hash de transacciones
         for tx in &self.transactions {
             let tx_bytes = bincode::serialize(tx).expect("Serialize Transaction");

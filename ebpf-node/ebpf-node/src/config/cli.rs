@@ -4,7 +4,7 @@ use clap::Parser;
 use libp2p::{Multiaddr, PeerId};
 use tracing::{debug, warn};
 
-use crate::config::node::get_port_from_env;
+use crate::config::get_port_from_env;
 
 /// CLI options for the eBPF node
 #[derive(Debug, Parser)]

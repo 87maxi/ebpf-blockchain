@@ -1,7 +1,7 @@
 use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extract::Path};
 use std::sync::Arc;
 
-use crate::config::node::{NodeState, Block, BlockSummary, BlockListResponse, format_iso_timestamp, get_current_timestamp};
+use crate::config::{NodeState, Block, BlockSummary, BlockListResponse, format_iso_timestamp, get_current_timestamp};
 use crate::metrics::prometheus::BLOCKS_PROPOSED;
 
 /// GET /api/v1/blocks/latest - Latest block

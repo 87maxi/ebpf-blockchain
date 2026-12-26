@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::config::node::NodeState;
+use crate::config::NodeState;
 
 /// Consensus round timeout in seconds
 pub const CONSENSUS_ROUND_TIMEOUT_SECS: u64 = 30;

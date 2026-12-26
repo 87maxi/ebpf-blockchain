@@ -7,7 +7,7 @@ use libp2p::{Multiaddr, PeerId};
 use rocksdb::DB;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::config::types::{Block, Checkpoint, SlashingEvent};
+use crate::config::types::{Block, BlockSignature, Checkpoint, SignatureType, SlashingEvent, Transaction};
 use crate::crypto::{FHEConsensus, FheEngine};
 use crate::security::{
     eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection,
@@ -22,7 +22,7 @@ pub struct NodeState {
     pub replay_protection: ReplayProtection,
     pub sybil_protection: SybilProtection,
     pub eclipse_protection: EclipseProtection,
-    pub tx_rpc: mpsc::Sender<crate::config::types::Transaction>,
+    pub tx_rpc: mpsc::Sender<Transaction>,
     pub tx_ws: broadcast::Sender<String>,
     pub config: crate::config::node::NodeConfig,
     pub local_peer_id: String,
@@ -60,7 +60,7 @@ impl NodeState {
     }
 
     /// Create a new block and persist to RocksDB
-    pub fn create_block(&self, transactions: Vec<String>) -> anyhow::Result<Block> {
+    pub fn create_block(&self, transactions: Vec<Transaction>) -> anyhow::Result<Block> {
         let latest_height: u64 = self
             .db
             .get(b"latest_height".as_ref())
@@ -89,32 +89,18 @@ impl NodeState {
         let proposer = self
             .get_next_proposer()
             .unwrap_or_else(|| self.local_peer_id.clone());
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
+        let timestamp = get_current_timestamp();
+        let total_validators = self.validator_peers.lock().unwrap().len();
 
-        // Compute real hash using SHA256
-        let mut hasher = sha2::Sha256::new();
-        hasher.update(height.to_string().as_bytes());
-        hasher.update(parent_hash.as_bytes());
-        hasher.update(proposer.as_bytes());
-        hasher.update(timestamp.to_string().as_bytes());
-        for tx in &transactions {
-            hasher.update(tx.as_bytes());
-        }
-        let hash = format!("0x{:x}", hasher.finalize());
-
-        let block = Block {
+        // Create block with new format
+        let block = Block::new(
             height,
-            hash,
             parent_hash,
             proposer,
             timestamp,
+            total_validators,
             transactions,
-            quorum_votes: 0,
-            total_validators: 0,
-        };
+        );
 
         // Persist block
         let block_key = format!("block:{}", height);

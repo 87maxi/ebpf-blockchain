@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::config::node::NodeState;
+use crate::config::NodeState;
 
 /// Check if consensus round has timed out
 ///

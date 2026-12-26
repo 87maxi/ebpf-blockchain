@@ -52,3 +52,38 @@ pub use types::{
     TransactionGetResponse, BlockListResponse, SecurityListResponse, SecurityActionResponse,
     HealthResponse, ErrorResponse, BlockSummary, SyncRequest, SyncResponse
 };
+
+// =============================================================================
+// Helper Functions
+// =============================================================================
+
+/// Get current Unix timestamp in seconds
+pub fn get_current_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Format timestamp as ISO 8601 string
+pub fn format_iso_timestamp(timestamp: u64) -> String {
+    // Simple ISO 8601 format without chrono dependency
+    let dt = chrono::DateTime::from_timestamp(timestamp as i64, 0)
+        .unwrap_or_else(|| chrono::DateTime::from_timestamp(0, 0).unwrap());
+    dt.to_rfc3339()
+}
+
+/// Error message for transaction creation
+pub fn tx_create_error(error: &str) -> String {
+    format!("Transaction creation failed: {}", error)
+}
+
+/// Error message for transaction retrieval
+pub fn tx_get_error(error: &str) -> String {
+    format!("Transaction retrieval failed: {}", error)
+}
+
+/// Error message for security actions
+pub fn security_action_error(action: &str, error: &str) -> String {
+    format!("Security action '{}' failed: {}", action, error)
+}

@@ -2,7 +2,7 @@
 //!
 //! Defines constraints for block validation in zk-SNARK circuits
 
-use super::super::arkworks::{ConstraintSystemRef, Fr};
+use arkworks::{ConstraintSystemRef, Fr};
 use ark_r1cs_std::prelude::*;
 use ark_relations::r1cs::{SynthesisError, Variable};
 

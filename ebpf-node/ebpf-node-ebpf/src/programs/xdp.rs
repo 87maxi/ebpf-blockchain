@@ -7,15 +7,35 @@ use aya_ebpf::{
     programs::{XdpContext},
 };
 use core::mem;
-use network_types::{
-    eth::{EthHdr, EtherType},
-    ip::Ipv4Hdr,
-};
 
 // Import shared maps from the programs module
 use crate::programs::maps::{NODES_WHITELIST, NODES_BLACKLIST};
-// TODO: Re-enable Ringbuf once verifier issues are resolved
-// use crate::programs::ringbuf::{PACKET_RINGBUF, PacketEvent};
+
+// Define Ethernet header structure
+#[repr(C)]
+struct EthHdr {
+    dst: [u8; 6],
+    src: [u8; 6],
+    ether_type: u16,
+}
+
+// Define IPv4 header structure
+#[repr(C)]
+struct Ipv4Hdr {
+    version_ihl: u8,
+    dscp_ecn: u8,
+    total_length: u16,
+    identification: u16,
+    flags_fragment: u16,
+    ttl: u8,
+    protocol: u8,
+    checksum: u16,
+    src_addr: [u8; 4],
+    dst_addr: [u8; 4],
+}
+
+// EtherType values
+const ETHERTYPE_IP: u16 = 0x0800; // IPv4
 
 #[xdp]
 pub fn ebpf_node(ctx: XdpContext) -> u32 {
@@ -48,7 +68,7 @@ fn try_ebpf_node(ctx: XdpContext) -> Result<u32, ()> {
     let ethhdr: *const EthHdr = unsafe { ptr_at(&ctx, 0)? };
     let ether_type = unsafe { (*ethhdr).ether_type };
     match ether_type {
-        0x0800 => {} // IPv4
+        ETHERTYPE_IP => {} // IPv4
         _ => return Ok(xdp_action::XDP_PASS),
     }
 

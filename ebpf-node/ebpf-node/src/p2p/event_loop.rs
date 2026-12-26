@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 
 use crate::config::{NodeState, SlashingEvent, CHECKPOINT_INTERVAL, get_current_timestamp};
 use crate::config::types::{Vote, SignedVote, NetworkMessage, Transaction, SyncRequest};
+use crate::security::constant_time::verify_signature_constant_time;
 use ed25519_dalek::Verifier;
 use crate::p2p::behaviour::{MyBehaviour, MyBehaviourEvent};
 use crate::p2p::swarm::GOSSIPSUB_TOPIC;

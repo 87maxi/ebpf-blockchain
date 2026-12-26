@@ -8,7 +8,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use libp2p::{gossipsub, swarm::Swarm, PeerId};
 use tracing::{error, info, warn};
 
-use crate::config::node::{
+use crate::config::{
     get_current_timestamp, NetworkMessage, NodeState, SignedVote, Transaction, Vote,
 };
 use crate::metrics::prometheus::*;

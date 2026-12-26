@@ -28,7 +28,7 @@ prometheus = { workspace = true }
 lazy_static = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-rocksdb = { workspace = true }
+rocksdb = { workspace = true, features = ["snappy", "lz4", "zstd", "zlib", "bzip2", "multi-threaded-cf"] }
 bincode = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["json", "tracing-log", "env-filter"] }
@@ -37,8 +37,12 @@ sha2 = { workspace = true }
 ed25519-dalek = { workspace = true }
 hex = { workspace = true }
 
-# Security: Constant-time comparisons to prevent timing attacks
+# Cryptography: BLAKE3 for block hashing, subtle for constant-time comparisons
+blake3 = "1.5"
 subtle = "2.6"
+
+# Time handling
+chrono = { version = "0.4", features = ["serde"] }
 
 [build-dependencies]
 cargo_metadata = { workspace = true }

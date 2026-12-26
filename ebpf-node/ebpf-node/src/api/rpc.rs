@@ -1,8 +1,8 @@
 use axum::{extract::State, Json, response::IntoResponse};
 use std::sync::Arc;
 
-use crate::config::node::NodeState;
-use crate::config::node::Transaction;
+use crate::config::NodeState;
+use crate::config::Transaction;
 
 pub async fn rpc_handler(
     State(state): State<Arc<NodeState>>,

@@ -6,7 +6,7 @@ use axum::{
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
-use crate::config::node::NodeState;
+use crate::config::NodeState;
 
 pub async fn ws_handler(
     ws: WebSocketUpgrade,

@@ -3,7 +3,7 @@ use libp2p::{
     Swarm,
 };
 
-use crate::config::node::{SyncRequest, SyncResponse, Transaction};
+use crate::config::{SyncRequest, SyncResponse, Transaction};
 use crate::p2p::behaviour::MyBehaviour;
 
 /// Handle sync request-response messages

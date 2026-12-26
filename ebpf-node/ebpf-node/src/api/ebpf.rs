@@ -4,7 +4,7 @@ use axum::{extract::State, http::StatusCode, response::Json};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::config::node::NodeState;
+use crate::config::NodeState;
 use crate::ebpf::hot_reload::EbpfHotReloadManager;
 
 /// Response for eBPF reload operation

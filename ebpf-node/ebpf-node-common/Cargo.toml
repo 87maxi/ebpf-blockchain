@@ -10,6 +10,8 @@ default = []
 user = ["aya"]
 
 [dependencies]
+# aya dependency is only available when the 'user' feature is enabled
+# to support eBPF program loading in userspace contexts
 aya = { workspace = true, optional = true }
 
 [lib]
