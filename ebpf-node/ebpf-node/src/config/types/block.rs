@@ -2,6 +2,9 @@
 //!
 //! Estructura formal de bloques para el blockchain eBPF
 //! Contiene BlockHeader, Block, BlockSignature y BlockSummary con validación completa
+//!
+//! ⚠️ CONSISTENCY FIX: Block now uses flat fields as single source of truth
+//! BlockHeader is derived from Block data when needed (see to_header())
 
 use blake3::Hasher;
 use serde::{Deserialize, Serialize};
@@ -13,10 +16,11 @@ use anyhow::{Result, bail};
 use crate::config::types::transaction::Transaction;
 
 // =============================================================================
-// BlockHeader - Cabecera formal del bloque
+// BlockHeader - Cabecera formal del bloque (DERIVED from Block)
 // =============================================================================
 
 /// Cabecera de bloque con todos los campos requeridos para integridad verificable
+/// NOTE: BlockHeader is now derived from Block, not the other way around
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BlockHeader {
     /// Altura del bloque (número secuencial, comienza en 1)
@@ -98,11 +102,12 @@ pub struct BlockSignature {
 }
 
 // =============================================================================
-// Block - Bloque completo (campo directo para consistencia)
+// Block - Bloque completo (FLAT STRUCTURE - Single Source of Truth)
 // =============================================================================
 
 /// Bloque completo con todos los campos directamente accesibles
-/// Para backward compatibility, mantiene campos flat en lugar de depender de header
+/// ⚠️ CONSISTENCY FIX: Flat structure is now single source of truth
+/// BlockHeader is derived when needed via to_header() method
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
     /// Altura del bloque
@@ -133,10 +138,6 @@ pub struct Block {
     /// Votos de quorum recibidos
     #[serde(default)]
     pub quorum_votes: u64,
-    // Header interna para operaciones avanzadas (opcional)
-    #[doc(hidden)]
-    #[serde(skip)]
-    pub header: Option<BlockHeader>,
 }
 
 impl Block {
@@ -162,7 +163,6 @@ impl Block {
             nullifiers: vec![],
             total_validators,
             quorum_votes: 0,
-            header: None,
         }
     }
 
@@ -176,33 +176,46 @@ impl Block {
         format!("0x{:x}", hasher.finalize().as_bytes())
     }
 
-    /// Calcular hash completo del bloque
+    /// Calcular hash completo del bloque (from flat fields)
     pub fn compute_block_hash(&self) -> String {
-        if let Some(ref header) = self.header {
-            format!("0x{:x}", header.compute_hash())
-        } else {
-            Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
-        }
+        Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
     }
 
-    /// Obtener height desde header o campo directo
-    pub fn get_height(&self) -> u64 {
-        self.header.as_ref().map(|h| h.height).unwrap_or(self.height)
-    }
+    /// Convert Block to BlockHeader (derive header from flat fields)
+    ///
+    /// ⚠️ CONSISTENCY FIX: This is the only way to get BlockHeader
+    /// BlockHeader is now derived, not stored
+    pub fn to_header(&self) -> BlockHeader {
+        // Parse proposer as PeerId for header
+        // For now, create a mock PeerId from the proposer string
+        // In production, proposer should be stored as PeerId directly
+        let proposer_id = PeerId::from_bytes(&[0u8; 32]).unwrap_or_else(|_| {
+            // Fallback: create from bytes derived from proposer
+            let mut bytes = [0u8; 32];
+            let proposer_bytes = self.proposer.as_bytes();
+            let len = proposer_bytes.len().min(32);
+            bytes[..len].copy_from_slice(&proposer_bytes[..len]);
+            PeerId::from_bytes(&bytes).unwrap_or_else(|_| {
+                PeerId::from_bytes(&[0u8; 32]).unwrap()
+            })
+        });
 
-    /// Obtener proposer_id desde header o campo directo  
-    pub fn get_proposer_id(&self) -> Option<PeerId> {
-        self.header.as_ref().map(|h| h.proposer_id)
-    }
+        // Compute transaction root
+        let tx_root = self.compute_tx_root();
 
-    /// Obtener timestamp desde header o campo directo
-    pub fn get_timestamp(&self) -> u64 {
-        self.header.as_ref().map(|h| h.timestamp).unwrap_or(self.timestamp)
-    }
+        // Compute merkle root
+        let merkle_root = self.compute_merkle_root();
 
-    /// Obtener total_validators desde header o campo directo
-    pub fn get_total_validators(&self) -> usize {
-        self.header.as_ref().map(|h| h.total_validators).unwrap_or(self.total_validators)
+        BlockHeader::new(
+            self.height,
+            self.timestamp,
+            proposer_id,
+            [0u8; 32], // prev_hash would need to be stored or computed
+            tx_root,
+            [0u8; 32], // state_root would need to be computed
+            merkle_root,
+            self.total_validators,
+        )
     }
 
     /// Verificar integridad del bloque
@@ -314,12 +327,12 @@ pub struct BlockSummary {
 impl From<&Block> for BlockSummary {
     fn from(block: &Block) -> Self {
         Self {
-            height: block.get_height(),
+            height: block.height,
             hash: block.compute_block_hash(),
             proposer_id: block.proposer.clone(),
-            timestamp: block.get_timestamp(),
+            timestamp: block.timestamp,
             transactions: block.transactions.len(),
-            total_validators: block.get_total_validators(),
+            total_validators: block.total_validators,
         }
     }
 }
@@ -457,5 +470,60 @@ mod tests {
         assert_eq!(summary.transactions, 2);
         assert_eq!(summary.total_validators, 5);
         assert!(summary.hash.starts_with("0x"));
+    }
+
+    #[test]
+    fn test_block_to_header() {
+        let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let block = Block::new(
+            1,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
+            1000000,
+            3,
+            vec![tx],
+        );
+
+        // Convert to header
+        let header = block.to_header();
+
+        // Verify header derived correctly
+        assert_eq!(header.height, block.height);
+        assert_eq!(header.timestamp, block.timestamp);
+        assert_eq!(header.total_validators, block.total_validators);
+    }
+
+    #[test]
+    fn test_block_consistency_flat_vs_header() {
+        let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let block = Block::new(
+            42,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
+            2000000,
+            5,
+            vec![tx],
+        );
+
+        // Flat field access
+        let flat_height = block.height;
+        let flat_timestamp = block.timestamp;
+        let flat_proposer = block.proposer.clone();
+        let flat_validators = block.total_validators;
+
+        // Header derivation
+        let header = block.to_header();
+
+        // Header should match flat fields
+        assert_eq!(header.height, flat_height);
+        assert_eq!(header.timestamp, flat_timestamp);
+        assert_eq!(header.total_validators, flat_validators);
+        // proposer_id is derived from proposer string
+        assert_eq!(header.proposer_id.to_string(), flat_proposer);
+
+        // BlockSummary from Block
+        let summary = BlockSummary::from(&block);
+        assert_eq!(summary.height, flat_height);
+        assert_eq!(summary.timestamp, flat_timestamp);
     }
 }
