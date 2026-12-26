@@ -15,7 +15,7 @@ use libp2p::{
     PeerId,
 };
 
-use crate::config::{SyncRequest, SyncResponse};
+use crate::config::{SyncRequest, SyncResponse, KADEMLIA_PUBLICATION_INTERVAL_SECS, KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS, IDLE_CONNECTION_TIMEOUT_SECS};
 use crate::p2p::behaviour::MyBehaviour;
 
 /// GossipSub topic with namespace for versioning and network isolation.
@@ -75,15 +75,15 @@ pub fn create_swarm(
     // TAREA 2.5: Configure Kademlia DHT
     let kad_store = kad::store::MemoryStore::new(peer_id);
     let protocol_id = libp2p::StreamProtocol::new("/ebpf-blockchain/kad/1.0.0");
-    
-    // CHANGE 6: Configure Kademlia with proper parameters for server mode
+
+    // Configure Kademlia with proper parameters for server mode
     let kad_config = {
         let mut config = kad::Config::new(protocol_id);
-        config.set_publication_interval(Some(Duration::from_secs(60)));
-        config.set_provider_publication_interval(Some(Duration::from_secs(3600)));
+        config.set_publication_interval(Some(Duration::from_secs(KADEMLIA_PUBLICATION_INTERVAL_SECS)));
+        config.set_provider_publication_interval(Some(Duration::from_secs(KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS)));
         config
     };
-    
+
     let kademlia = kad::Behaviour::with_config(peer_id, kad_store, kad_config);
 
     let swarm = SwarmBuilder::with_existing_identity(keypair.clone().into())
@@ -103,7 +103,7 @@ pub fn create_swarm(
                 mdns,
             })
         })?
-        .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
+        .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(IDLE_CONNECTION_TIMEOUT_SECS)))
         .build();
 
     Ok(swarm)

@@ -4,7 +4,7 @@ use clap::Parser;
 use libp2p::{Multiaddr, PeerId};
 use tracing::{debug, warn};
 
-use crate::config::get_port_from_env;
+use crate::config::{get_port_from_env, CONNECTION_RETRIES, CONNECTION_RETRY_INTERVAL_SECS};
 
 /// CLI options for the eBPF node
 #[derive(Debug, Parser)]
@@ -17,11 +17,11 @@ pub struct Opt {
 
     #[clap(long, value_delimiter = ',')]
     pub bootstrap_peers: Vec<Multiaddr>,
-    
-    #[clap(long, default_value = "10")]
+
+    #[clap(long, default_value = &CONNECTION_RETRIES.to_string())]
     pub connection_retries: u32,
-    
-    #[clap(long, default_value = "30")]
+
+    #[clap(long, default_value = &CONNECTION_RETRY_INTERVAL_SECS.to_string())]
     pub retry_interval_secs: u64,
 }
 
