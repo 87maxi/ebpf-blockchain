@@ -2,7 +2,7 @@
 //!
 //! Implementación completa de criptografía para el blockchain eBPF:
 //! - FHE (Fully Homomorphic Encryption) para privacidad P2P
-//! - ZK-SNARK (arkworks) para pruebas de conocimiento cero
+//! - ZK-SNARK (arkworks) para pruebas de conocimiento cero - ⚠️ EXPERIMENTAL
 //! - Merkle Trees para inclusion proofs
 //! - Poseidon Hash para circuitos ZK
 //! - Hashing BLAKE3 para integridad verificable
@@ -15,7 +15,8 @@ pub mod homomorphic;
 pub mod types;
 pub mod threshold;
 pub mod security;
-pub mod arkworks;
+// TODO: Uncomment arkworks when ZK-SNARK implementation is complete
+// pub mod arkworks;
 pub mod hash;
 pub mod merkle;
 pub mod poseidon;
@@ -29,8 +30,8 @@ pub use threshold::{ProxyReEncryption, ReEncryptionToken};
 pub use security::{SecurityParameters, SecurityAuditor, SecurityStatistics};
 pub use security::{SecureRng, OperationTimer, constant_time_compare};
 
-// arkworks re-exports
-pub use arkworks::*;
+// ZK-SNARK re-exports - DISABLED UNTIL IMPLEMENTATION COMPLETE
+// pub use arkworks::*;
 
 // Hash exports
 pub use hash::{Blake3Hasher, Hashable};

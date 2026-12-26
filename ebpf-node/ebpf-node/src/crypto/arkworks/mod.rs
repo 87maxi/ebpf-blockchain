@@ -1,4 +1,9 @@
-//! arkworks - Algebraic Base for ZK Proofs
+//! ⚠️ ARKWORKS - ZK-SNARK Implementation (EXPERIMENTAL - NOT FOR PRODUCTION)
+//!
+//! **STATUS:** Placeholder implementation - Returns errors for all circuit operations
+//! **DO NOT USE:** This module is not functional and should not be used in production
+//!
+//! See docs/ARKWORKS_IMPLEMENTATION_STATUS.md for complete status documentation.
 //!
 //! Integration de arkworks suite para operaciones criptográficas avanzadas:
 //! - ark-ff: Aritmética de campos finitos (BLS12-381)
@@ -6,6 +11,9 @@
 //! - ark-poly: Polynomial commitments (KZG, FRI)
 //! - ark-r1cs-std: Constraint systems (R1CS)
 //! - ark-snark: SNARK implementations (Groth16)
+//!
+//! **IMPORTANT:** All circuit synthesis functions return SynthesisError::AssignmentMissing
+//! This module is provided as a reference for future ZK-SNARK implementation.
 
 pub mod field;
 pub mod curve;

@@ -1,50 +1,57 @@
-//! FHE Engine - Simulation for PoC
+//! ⚠️ FHE Engine - SIMULATION for Research/PoC ONLY
 //!
-//! Core FHE simulation implementation for P2P research
-//! NOTE: This is a simulation for research purposes only
-//! For production, use real FHE libraries (Concrete Crypto, PALISADE, Microsoft SEAL)
+//! **WARNING:** This is NOT real Fully Homomorphic Encryption
+//! This module simulates homomorphic operations using ChaCha20-Poly1305
 //!
-//! Security Note: Uses ChaCha20-Poly1305 for encryption simulation
-//! This is NOT fully homomorphic encryption but demonstrates the concept
+//! **PRODUCTION WARNING:** DO NOT USE THIS FOR PRODUCTION SECURITY
+//! For production FHE, use:
+//! - Microsoft SEAL (https://github.com/microsoft/SEAL)
+//! - Concrete Crypto (https://github.com/concrete-cryptography/concrete)
+//! - PALISADE (https://github.com/palisade-pg/palisade)
+//!
+//! Current implementation is for research purposes only.
 
 use chacha20poly1305::aead::{Aead, NewAead};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
-/// FHE Parameters for RLWE - PoC de Red
+/// ⚠️ FHE Parameters - For Research ONLY (Not Production)
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FheParameters {
-    /// Polynomial degree (n)
+    /// ⚠️ Polynomial degree (n) - Simulated value, not real security
     pub degree: usize,
 
-    /// Coefficient modulus (q)
+    /// ⚠️ Coefficient modulus (q) - Simulated value
     pub modulus_bits: u32,
 
-    /// Noise standard deviation
+    /// ⚠️ Noise standard deviation - Simulated RLWE noise
     pub noise_std: f64,
 
-    /// Security level (bits)
+    /// ⚠️ Security level (bits) - Not cryptographically verified
     pub security_bits: usize,
 }
 
 impl Default for FheParameters {
     fn default() -> Self {
         Self {
-            degree: 1024,      // Balance security/performance for PoC
-            modulus_bits: 50,  // 2^50 for reduced overhead
-            noise_std: 3.2,    // Standard RLWE noise
-            security_bits: 80, // 80-bit security for research
+            degree: 1024,      // ⚠️ Simulation parameter, not real security level
+            modulus_bits: 50,  // ⚠️ Reduced for simulation performance
+            noise_std: 3.2,    // ⚠️ Simulated RLWE noise distribution
+            security_bits: 80, // ⚠️ Claimed security (not verified)
         }
     }
 }
 
-/// FHE Encryption Engine
+/// ⚠️ FHE Encryption Engine - SIMULATION
+///
+/// This implements ChaCha20-Poly1305 encryption, NOT real FHE
+/// Real FHE requires polynomial arithmetic in ring-lattice cryptography
 pub struct FheEngine {
     params: FheParameters,
-    /// Mock secret key (for PoC implementation)
+    /// ⚠️ Mock secret key - NOT secure, simulation only
     secret_key_bytes: Vec<u8>,
-    /// Mock public key (for PoC implementation)
+    /// ⚠️ Mock public key - NOT secure, simulation only
     public_key_bytes: Vec<u8>,
 }
 
