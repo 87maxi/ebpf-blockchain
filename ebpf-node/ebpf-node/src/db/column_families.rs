@@ -7,7 +7,7 @@
 //! - Nullifiers ZK
 //! - Estado de cuentas
 
-use rocksdb::{ColumnFamily, DB, Options, WriteBatch, DBWithOptions, ColumnFamilyDescriptor};
+use rocksdb::{ColumnFamily, DB, Options, WriteBatch, WriteOptions, ColumnFamilyDescriptor};
 use std::collections::HashMap;
 use std::sync::Arc;
 

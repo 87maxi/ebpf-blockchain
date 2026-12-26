@@ -392,6 +392,27 @@ lazy_static! {
         &["node_id"]
     )
     .unwrap();
+    pub static ref VOTES_RECEIVED: IntCounterVec = register_int_counter_vec!(
+        "ebpf_node_votes_received_total",
+        "Total number of votes received",
+        &["tx_id"]
+    )
+    .unwrap();
+    pub static ref BLOCKS_HEIGHT: IntGauge = register_int_gauge!(
+        "ebpf_node_blocks_height",
+        "Current blockchain height"
+    )
+    .unwrap();
+    pub static ref BLACKLIST_COUNT: IntCounter = register_int_counter!(
+        "ebpf_node_blacklist_count_total",
+        "Total number of blacklisted peers"
+    )
+    .unwrap();
+    pub static ref MALICIOUS_MESSAGES_RECEIVED: IntCounter = register_int_counter!(
+        "ebpf_node_malicious_messages_total",
+        "Total number of malicious messages received"
+    )
+    .unwrap();
 }
 
 /// Initialize all metrics

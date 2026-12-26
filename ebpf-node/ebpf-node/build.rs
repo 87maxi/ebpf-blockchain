@@ -4,8 +4,11 @@ fn main() {
         eprintln!("Warning: bpf-linker not found, skipping eBPF build");
         eprintln!("To build eBPF programs: cargo install bpf-linker && rustup install nightly");
         // Create placeholder files to prevent linking errors
+        // The loader expects a file named "ebpf-node" in OUT_DIR
+        let out_dir = std::env::var("OUT_DIR").unwrap();
+        std::fs::create_dir_all(&out_dir).ok();
         std::fs::write(
-            std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("ebpf_binary.bin"),
+            std::path::Path::new(&out_dir).join("ebpf-node"),
             vec![]
         ).ok();
         return;
@@ -23,8 +26,10 @@ fn main() {
         eprintln!("Warning: eBPF build failed: {}", e);
         eprintln!("The application will run without eBPF functionality");
         // Create placeholder files to prevent linking errors
+        let out_dir = std::env::var("OUT_DIR").unwrap();
+        std::fs::create_dir_all(&out_dir).ok();
         std::fs::write(
-            std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("ebpf_binary.bin"),
+            std::path::Path::new(&out_dir).join("ebpf-node"),
             vec![]
         ).ok();
     }

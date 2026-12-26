@@ -98,11 +98,11 @@ pub struct BlockSignature {
 }
 
 // =============================================================================
-// Block - Bloque completo
+// Block - Bloque completo (campo directo para consistencia)
 // =============================================================================
 
-/// Bloque completo con cabecera, transacciones, firmas y nullifiers
-/// Mantiene campos directamente accesibles para backward compatibility
+/// Bloque completo con todos los campos directamente accesibles
+/// Para backward compatibility, mantiene campos flat en lugar de depender de header
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
     /// Altura del bloque
@@ -150,7 +150,7 @@ impl Block {
         transactions: Vec<Transaction>,
     ) -> Self {
         let hash = Self::compute_initial_hash(height, &parent_hash, &proposer, timestamp);
-        
+
         Self {
             height,
             hash,
@@ -176,13 +176,33 @@ impl Block {
         format!("0x{:x}", hasher.finalize().as_bytes())
     }
 
-    /// Calcular hash completo del bloque (hash del header si existe, sino calcular desde campos)
+    /// Calcular hash completo del bloque
     pub fn compute_block_hash(&self) -> String {
         if let Some(ref header) = self.header {
             format!("0x{:x}", header.compute_hash())
         } else {
             Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
         }
+    }
+
+    /// Obtener height desde header o campo directo
+    pub fn get_height(&self) -> u64 {
+        self.header.as_ref().map(|h| h.height).unwrap_or(self.height)
+    }
+
+    /// Obtener proposer_id desde header o campo directo  
+    pub fn get_proposer_id(&self) -> Option<PeerId> {
+        self.header.as_ref().map(|h| h.proposer_id)
+    }
+
+    /// Obtener timestamp desde header o campo directo
+    pub fn get_timestamp(&self) -> u64 {
+        self.header.as_ref().map(|h| h.timestamp).unwrap_or(self.timestamp)
+    }
+
+    /// Obtener total_validators desde header o campo directo
+    pub fn get_total_validators(&self) -> usize {
+        self.header.as_ref().map(|h| h.total_validators).unwrap_or(self.total_validators)
     }
 
     /// Verificar integridad del bloque
@@ -294,12 +314,12 @@ pub struct BlockSummary {
 impl From<&Block> for BlockSummary {
     fn from(block: &Block) -> Self {
         Self {
-            height: block.header.height,
-            hash: format!("0x{:x}", block.compute_block_hash()),
-            proposer_id: block.header.proposer_id.to_string(),
-            timestamp: block.header.timestamp,
+            height: block.get_height(),
+            hash: block.compute_block_hash(),
+            proposer_id: block.proposer.clone(),
+            timestamp: block.get_timestamp(),
             transactions: block.transactions.len(),
-            total_validators: block.header.total_validators,
+            total_validators: block.get_total_validators(),
         }
     }
 }
@@ -321,7 +341,7 @@ mod tests {
     #[test]
     fn test_block_header_hash_deterministic() {
         let peer_id = generate_peer_id();
-        
+
         let header1 = BlockHeader::new(
             1,
             1000000,
@@ -332,7 +352,7 @@ mod tests {
             [3u8; 32],
             3,
         );
-        
+
         let header2 = BlockHeader::new(
             1,
             1000000,
@@ -351,22 +371,34 @@ mod tests {
     }
 
     #[test]
-    fn test_block_verify_positive() {
-        let peer_id = generate_peer_id();
-        
-        let header = BlockHeader::new(
+    fn test_block_new() {
+        let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let mut block = Block::new(
             1,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
             1000000,
-            peer_id,
-            [0u8; 32],
-            [1u8; 32],
-            [2u8; 32],
-            [3u8; 32],
             3,
+            vec![tx],
         );
 
+        assert_eq!(block.height, 1);
+        assert_eq!(block.proposer, "validator_1");
+        assert_eq!(block.transactions.len(), 1);
+        assert!(block.hash.starts_with("0x"));
+    }
+
+    #[test]
+    fn test_block_verify_positive() {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
-        let mut block = Block::new(header, vec![tx]);
+        let mut block = Block::new(
+            1,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
+            1000000,
+            3,
+            vec![tx],
+        );
 
         // Verificar bloque válido
         assert!(block.verify().is_ok());
@@ -374,20 +406,14 @@ mod tests {
 
     #[test]
     fn test_block_verify_duplicate_nullifier() {
-        let peer_id = generate_peer_id();
-        
-        let header = BlockHeader::new(
+        let mut block = Block::new(
             1,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
             1000000,
-            peer_id,
-            [0u8; 32],
-            [1u8; 32],
-            [2u8; 32],
-            [3u8; 32],
             3,
+            vec![],
         );
-
-        let mut block = Block::new(header, vec![]);
         block.add_nullifier([1u8; 32]);
         block.add_nullifier([1u8; 32]); // Duplicate
 
@@ -398,20 +424,14 @@ mod tests {
 
     #[test]
     fn test_compute_tx_root_empty() {
-        let peer_id = generate_peer_id();
-        
-        let header = BlockHeader::new(
+        let block = Block::new(
             1,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
             1000000,
-            peer_id,
-            [0u8; 32],
-            [1u8; 32],
-            [2u8; 32],
-            [3u8; 32],
             3,
+            vec![],
         );
-
-        let block = Block::new(header, vec![]);
         let tx_root = block.compute_tx_root();
 
         // Empty transactions should return zero hash
@@ -420,22 +440,16 @@ mod tests {
 
     #[test]
     fn test_block_summary_from_block() {
-        let peer_id = generate_peer_id();
-        
-        let header = BlockHeader::new(
-            42,
-            2000000,
-            peer_id.clone(),
-            [0u8; 32],
-            [1u8; 32],
-            [2u8; 32],
-            [3u8; 32],
-            5,
-        );
-
         let tx1 = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let tx2 = Transaction::new("tx_002".to_string(), "data_002".to_string(), 2);
-        let block = Block::new(header, vec![tx1, tx2]);
+        let block = Block::new(
+            42,
+            "parent_hash".to_string(),
+            "validator_1".to_string(),
+            2000000,
+            5,
+            vec![tx1, tx2],
+        );
 
         let summary = BlockSummary::from(&block);
 

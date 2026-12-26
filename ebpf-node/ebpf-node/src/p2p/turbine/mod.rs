@@ -288,7 +288,7 @@ pub fn split_block_into_shreds(
     // Split en data shreds
     let mut index = 0u32;
     for chunk in block_bytes.chunks(shred_size) {
-        let shred = Shred::new_data(block.header.height, index, chunk.to_vec());
+        let shred = Shred::new_data(block.height, index, chunk.to_vec());
         shreds.push(shred);
         index += 1;
     }
@@ -302,7 +302,7 @@ pub fn split_block_into_shreds(
     // Agregar coding shreds
     for (i, payload) in erasure.coding_shreds().iter().enumerate() {
         let shred = Shred::new_coding(
-            block.header.height,
+            block.height,
             num_data_shreds as u32 + i as u32,
             payload.clone()
         );
@@ -534,7 +534,7 @@ mod tests {
         
         assert!(reconstructed.is_ok());
         let reconstructed_block = reconstructed.unwrap();
-        assert_eq!(reconstructed_block.header.height, original_block.header.height);
+        assert_eq!(reconstructed_block.height, original_block.height);
     }
 
     #[test]

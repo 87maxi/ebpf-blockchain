@@ -4,7 +4,7 @@
 // Implementación de comparaciones de tiempo constante para evitar side-channel attacks
 // ============================================================================
 
-use subtle::{ConstantTimeEq, ct_eq};
+use subtle::ConstantTimeEq;
 
 /// Compare two byte slices in constant time
 ///

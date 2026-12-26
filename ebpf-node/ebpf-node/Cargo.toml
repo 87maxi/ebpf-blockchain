@@ -35,7 +35,7 @@ tracing-subscriber = { workspace = true, features = ["json", "tracing-log", "env
 which = { version = "4.0" }
 sha2 = { workspace = true }
 ed25519-dalek = { workspace = true }
-hex = { workspace = true }
+hex = { workspace = true, features = ["serde"] }
 
 # Cryptography: BLAKE3 for block hashing, subtle for constant-time comparisons
 blake3 = "1.5"

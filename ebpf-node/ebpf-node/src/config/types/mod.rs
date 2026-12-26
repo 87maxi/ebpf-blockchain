@@ -7,9 +7,13 @@ pub mod block;
 pub mod checkpoint;
 pub mod responses;
 
-// Re-export main types
-pub use transaction::*;
-pub use vote::*;
-pub use block::*;
-pub use checkpoint::*;
-pub use responses::*;
+// Re-export main types explicitly to avoid ambiguity
+pub use transaction::{Transaction, TxStatus};
+pub use vote::{Vote, SignedVote};
+pub use block::{Block, BlockHeader};
+pub use checkpoint::Checkpoint;
+pub use responses::{
+    NodeInfoResponse, PeerListResponse, PeerDetail, TransactionCreateResponse,
+    TransactionGetResponse, BlockListResponse, BlockSummary, SyncRequest, SyncResponse,
+    SecurityListResponse, SecurityActionResponse, HealthResponse, ErrorResponse
+};

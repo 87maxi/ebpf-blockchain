@@ -539,7 +539,8 @@ fn handle_malicious_message(swarm: &mut Swarm<MyBehaviour>, ebpf: &mut aya::Ebpf
         if let Ok(_) = ebpf.map_mut("blacklist").lookup(bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, &Key {
             prefixlen: 32,
             data: ip.octets().to_vec(),
-        }, aya::maps::MapFlags::ANY) {
+        },
+    ) {
             // IP is already blacklisted
             warn!("Sender {} already blacklisted", ip);
         }
