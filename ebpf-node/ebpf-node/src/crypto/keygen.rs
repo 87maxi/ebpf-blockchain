@@ -3,6 +3,7 @@
 //! Manages key generation, rotation, and storage for FHE operations
 //! Supports persistent storage in RocksDB for key survival across restarts
 
+use crate::config::constants::KEY_ROTATION_INTERVAL;
 use crate::crypto::fhe::{FheEngine, FheParameters};
 use bincode;
 use rocksdb::DB;
@@ -64,7 +65,7 @@ impl KeyManager {
         Self {
             engine: FheEngine::new(),
             db: None,
-            rotation_interval: 1000,
+            rotation_interval: KEY_ROTATION_INTERVAL,
             operation_count: 0,
         }
     }
@@ -74,7 +75,7 @@ impl KeyManager {
         let mut km = Self {
             engine: FheEngine::new(),
             db: Some(db),
-            rotation_interval: 1000,
+            rotation_interval: KEY_ROTATION_INTERVAL,
             operation_count: 0,
         };
 
@@ -89,7 +90,7 @@ impl KeyManager {
         Self {
             engine: FheEngine::with_params(params),
             db: None,
-            rotation_interval: 1000,
+            rotation_interval: KEY_ROTATION_INTERVAL,
             operation_count: 0,
         }
     }
@@ -99,7 +100,7 @@ impl KeyManager {
         let mut km = Self {
             engine: FheEngine::with_params(params),
             db: Some(db),
-            rotation_interval: 1000,
+            rotation_interval: KEY_ROTATION_INTERVAL,
             operation_count: 0,
         };
 

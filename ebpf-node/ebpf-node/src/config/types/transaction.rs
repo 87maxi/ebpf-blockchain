@@ -5,15 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::config::get_current_timestamp;
-
-/// Maximum allowed nonce age in seconds (5 minutes)
-pub const NONCE_MAX_AGE_SECS: u64 = 300;
-
-/// Prefix for nonce tracking keys in RocksDB
-pub const NONCE_KEY_PREFIX: &str = "nonce:";
-
-/// Prefix for processed transaction IDs (for deduplication)
-pub const PROCESSED_TX_PREFIX: &str = "processed_tx:";
+use crate::config::constants::{NONCE_MAX_AGE_SECS, NONCE_KEY_PREFIX, PROCESSED_TX_PREFIX};
 
 /// Transaction structure for the blockchain
 #[derive(Clone, Serialize, Deserialize, Debug)]

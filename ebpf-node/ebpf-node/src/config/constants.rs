@@ -50,6 +50,13 @@ pub const SYBIL_MAX_CONNECTIONS_PER_IP: u32 = 3;
 pub const CONSENSUS_ROUND_TIMEOUT_SECS: u64 = 30;
 
 // =============================================================================
+// Key Management Parameters
+// =============================================================================
+
+// Key rotation interval (in operations before rotation)
+pub const KEY_ROTATION_INTERVAL: u64 = 1000;
+
+// =============================================================================
 // Identity & Persistence
 // =============================================================================
 
