@@ -79,6 +79,7 @@ panic = "unwind"  # Required for cargo test compilation
 
 [profile.test]
 inherits = "dev"
+panic = "unwind"
 
 [profile.bpf]
 inherits = "release"
