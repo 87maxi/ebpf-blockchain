@@ -6,6 +6,7 @@ pub mod vote;
 pub mod block;
 pub mod checkpoint;
 pub mod responses;
+pub mod identifiers;
 
 // Re-export main types explicitly to avoid ambiguity
 pub use transaction::{Transaction, TxStatus};
@@ -17,3 +18,6 @@ pub use responses::{
     TransactionGetResponse, BlockListResponse, BlockSummary, SyncRequest, SyncResponse,
     SecurityListResponse, SecurityActionResponse, HealthResponse, ErrorResponse
 };
+
+// Re-export strong type identifiers
+pub use identifiers::{ValidatorId, BlockHash, TxId, VoteId};
