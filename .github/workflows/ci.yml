@@ -123,12 +123,12 @@ jobs:
       - name: Build
         run: |
           cd ebpf-node
-          cargo build --verbose
+          cargo build --lib --verbose
 
       - name: Build release
         run: |
           cd ebpf-node
-          cargo build --release --verbose
+          cargo build --release --lib --verbose
 
   # ============================================================================
   # Tests
