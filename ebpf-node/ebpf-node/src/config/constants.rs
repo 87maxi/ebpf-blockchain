@@ -1,7 +1,7 @@
 // ============================================================================
 // eBPF Blockchain Node - Configuration Constants
 // ============================================================================
-# Central configuration constants for the eBPF blockchain node
+// Central configuration constants for the eBPF blockchain node
 # ============================================================================
 
 // =============================================================================
