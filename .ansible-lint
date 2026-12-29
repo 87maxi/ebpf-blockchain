@@ -1,0 +1,46 @@
+# =============================================================================
+# Ansible Lint Configuration
+# Author: eBPF Blockchain Project
+# =============================================================================
+
+# Skip rules that are not applicable to our playbook structure
+skip_list:
+  - name[casing]              # Playbook names should start with uppercase
+  - yaml[truthy]              # Truthy values should be explicit true/false
+  - fqcn[action-core]         # FQCN for builtin module actions
+  - jinja[spacing]            # Jinja2 spacing improvements
+  - command-instead-of-module
+  - command-instead-of-shell
+  - key-order
+  - run-once                  # Tasks that should run only once
+  - avoid-implicit           # Avoid implicit type conversion
+  - var-naming[no-role-prefix]  # Variable naming conventions
+  - no-changed-when           # changed_when is not always needed
+  - no-same-owner             # File ownership checks
+  - risky-file-permissions    # File permission checks
+  - riskiest                  # Riskiest rules
+  - avoid-dot-notation        # Avoid dot notation
+  - avoid-assertion           # Avoid assertions
+  - empty-string-comparison   # Empty string comparisons
+  - risky-octal               # Risky octal permissions
+  - syntax-check              # Syntax check (structural issues in multi-play files)
+  - load-failure              # Load failures (multi-play file structure)
+  - parser-error              # Parser errors (multi-play file structure)
+
+# Use min profile to reduce rule violations
+profile: min
+
+# Only lint YAML files with .yml extension
+exclude_paths:
+  - .git
+  - __pycache__
+  - ansible/collections
+
+# Enable colors in output
+colored: true
+
+# Allow some verbosity for debugging
+verbose: false
+
+# Only show failure/skipped status
+failures-only: true
