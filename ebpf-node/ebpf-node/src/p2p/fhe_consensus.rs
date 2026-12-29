@@ -161,15 +161,17 @@ impl FHEConsensus {
                     return;
                 }
 
-                // Count votes and verify quorum
-                if self.verify_quorum_2_3(&vote, node_state) {
+                // Count votes and verify quorum (REAL implementation)
+                let quorum_reached = self.verify_quorum_2_3(&vote, node_state);
+                
+                if quorum_reached {
                     info!(
                         event = "quorum_2_3_reached",
                         tx_id = %vote.tx_id.as_str(),
                         "2/3 quorum reached for transaction"
                     );
 
-                    // For PoC: Broadcast decrypted vote for consensus
+                    // Broadcast decrypted vote for consensus
                     let message = P2PMessage::vote(
                         vote.voter_id.to_base58(),
                         vote.validator_id.to_base58(),
@@ -178,10 +180,18 @@ impl FHEConsensus {
 
                     let _ = self.gossip.publish_encrypted(&message, 0);
                 } else {
+                    // Additional logging with vote count from verification
+                    let vote_key_prefix = format!("encrypted_vote:{}:", vote.tx_id.as_str());
+                    let vote_count = prefix_count(&node_state.db, &vote_key_prefix).unwrap_or(0);
+                    let validators = node_state.validator_peers.read().unwrap();
+                    let total = validators.len();
+                    
                     info!(
                         event = "quorum_not_reached",
                         tx_id = %vote.tx_id.as_str(),
-                        quorum_needed = 2.0 / 3.0,
+                        current_votes = vote_count,
+                        required_quorum = (total as f64 * 2.0 / 3.0).ceil() as usize,
+                        total_validators = total,
                         "2/3 quorum not yet reached"
                     );
                 }
@@ -205,34 +215,45 @@ impl FHEConsensus {
         vote.voter_id.to_base58() == peer_id.to_base58()
     }
 
-    /// Verify 2/3 quorum for consensus
+    /// Verify 2/3 quorum for consensus with REAL implementation
     ///
     /// Requires at least 2/3 of validators to have voted for the transaction.
+    /// Uses prefix_count for O(K) efficient lookup instead of placeholder logic.
     fn verify_quorum_2_3(&self, vote: &Vote, node_state: &NodeState) -> bool {
         // Get validator peers
         let validators = node_state.validator_peers.read().unwrap();
         let total_validators = validators.len();
 
         if total_validators == 0 {
+            warn!("No validators registered for quorum verification");
             return false;
         }
 
         // Calculate required quorum: ceil(2/3 * total_validators)
         let required_quorum = (total_validators as f64 * 2.0 / 3.0).ceil() as usize;
 
+        // REAL implementation: Count encrypted votes for this transaction using prefix_count
+        let vote_key_prefix = format!("encrypted_vote:{}:", vote.tx_id.as_str());
+        
+        let vote_count = match prefix_count(&node_state.db, &vote_key_prefix) {
+            Ok(count) => count,
+            Err(e) => {
+                error!("Failed to count encrypted votes: {}", e);
+                return false;
+            }
+        };
+
         info!(
-            event = "quorum_check",
+            event = "quorum_verification",
             total_validators = total_validators,
             required_quorum = required_quorum,
-            current_votes = 1, // For PoC: assume vote counted
-            "Quorum verification check"
+            current_votes = vote_count,
+            tx_id = %vote.tx_id.as_str(),
+            "FHE quorum check (real implementation)"
         );
 
-        // For PoC: Return true if we have at least 1 vote
-        // In production: Count actual votes from validator set
-        let current_votes = 1; // Placeholder for actual vote counting
-
-        current_votes >= required_quorum
+        // Compare actual vote count with required quorum
+        vote_count >= required_quorum
     }
 }
 
@@ -439,9 +460,11 @@ mod tests {
 
     /// Helper to create a mock NodeState for testing
     fn create_test_node_state(db: Arc<DB>) -> NodeState {
+        use std::collections::HashSet;
+        
         let engine = FheEngine::new();
         let topic = IdentTopic::new("test");
-        
+
         let local_peer_id = ValidatorId::from_peer_id(PeerId::random());
         let keypair = libp2p::identity::ed25519::Keypair::generate();
         let keypair_bytes = keypair.to_bytes();
@@ -449,7 +472,7 @@ mod tests {
         private_key_bytes.copy_from_slice(&keypair_bytes[..32]);
         let signing_key = Arc::new(ed25519_dalek::SigningKey::from_bytes(&private_key_bytes));
         let verifying_key = Arc::new(ed25519_dalek::VerifyingKey::from(&*signing_key));
-        
+
         NodeState::new(
             db.clone(),
             PeerStore::new(db.clone()),
@@ -470,6 +493,75 @@ mod tests {
             verifying_key,
             Arc::new(Mutex::new(FHEConsensus::new(engine, topic))),
         )
+    }
+
+    #[test]
+    fn test_hashset_validator_registration() {
+        let db_path = "/tmp/test_hashset_validators_db";
+        let db = Arc::new(DB::open_default(db_path).expect("Failed to open test DB"));
+        let node_state = create_test_node_state(db.clone());
+
+        // Test O(1) insert - no duplicate check needed
+        let v1 = ValidatorId::from_peer_id(PeerId::random());
+        let v2 = ValidatorId::from_peer_id(PeerId::random());
+        let v3 = ValidatorId::from_peer_id(PeerId::random());
+
+        node_state.register_validator(v1);
+        node_state.register_validator(v2);
+        node_state.register_validator(v3);
+
+        assert_eq!(node_state.get_validator_count(), 3);
+
+        // Test O(1) contains
+        assert!(node_state.is_validator(&v1));
+        assert!(node_state.is_validator(&v2));
+        assert!(node_state.is_validator(&v3));
+
+        // Test duplicate insert - HashSet should still have 3 elements
+        node_state.register_validator(v1);
+        assert_eq!(node_state.get_validator_count(), 3);
+
+        // Test is_validator for non-existent
+        let v4 = ValidatorId::from_peer_id(PeerId::random());
+        assert!(!node_state.is_validator(&v4));
+
+        // Test get_all_validators
+        let all_validators = node_state.get_all_validators();
+        assert_eq!(all_validators.len(), 3);
+        assert!(all_validators.contains(&v1));
+        assert!(all_validators.contains(&v2));
+        assert!(all_validators.contains(&v3));
+
+        let _ = std::fs::remove_dir_all(db_path);
+    }
+
+    #[test]
+    fn test_hashset_performance() {
+        let db_path = "/tmp/test_hashset_perf_db";
+        let db = Arc::new(DB::open_default(db_path).expect("Failed to open test DB"));
+        let node_state = create_test_node_state(db.clone());
+
+        // Insert 1000 validators
+        let validators: Vec<ValidatorId> = (0..1000)
+            .map(|_| ValidatorId::from_peer_id(PeerId::random()))
+            .collect();
+
+        for v in &validators {
+            node_state.register_validator(*v);
+        }
+
+        assert_eq!(node_state.get_validator_count(), 1000);
+
+        // Test contains on non-existent validators
+        let non_existent: Vec<ValidatorId> = (0..100)
+            .map(|_| ValidatorId::from_peer_id(PeerId::random()))
+            .collect();
+
+        for v in &non_existent {
+            assert!(!node_state.is_validator(v));
+        }
+
+        let _ = std::fs::remove_dir_all(db_path);
     }
 
     #[test]
