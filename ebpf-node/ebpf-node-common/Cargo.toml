@@ -16,3 +16,7 @@ aya = { workspace = true, optional = true }
 
 [lib]
 path = "src/lib.rs"
+
+[profile.test]
+inherits = "dev"
+panic = "unwind"
