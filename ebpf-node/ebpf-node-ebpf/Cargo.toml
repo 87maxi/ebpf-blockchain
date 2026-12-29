@@ -5,6 +5,9 @@ edition = "2021"
 
 license = "MIT OR Apache-2.0"
 
+[lib]
+crate-type = ["cdylib"]
+
 [dependencies]
 aya-ebpf = { workspace = true }
 
@@ -12,3 +15,10 @@ aya-ebpf = { workspace = true }
 [dependencies.aya-log]
 workspace = true
 optional = true
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
