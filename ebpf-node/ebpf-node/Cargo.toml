@@ -45,6 +45,16 @@ rand = "0.8"  # For hostname fallback (Phase 5)
 # Time handling
 chrono = { version = "0.4", features = ["serde"] }
 
+# OpenTelemetry - Unified Observability
+opentelemetry = { version = "0.24", features = ["trace", "metrics", "api"] }
+opentelemetry_sdk = { version = "0.24", features = ["trace", "metrics", "rt-tokio"] }
+opentelemetry-otlp = { version = "0.24", features = ["trace", "metrics", "grpc-tonic"] }
+opentelemetry-prometheus = "0.24"  # For Prometheus export from OTLP
+opentelemetry-stdout = { version = "0.24", features = ["trace", "metrics"] }
+
+# gRPC for OTLP
+tonic = "0.11"
+
 [build-dependencies]
 cargo_metadata = { workspace = true }
 aya-build = "0.1.3"
