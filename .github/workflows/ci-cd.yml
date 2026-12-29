@@ -84,7 +84,7 @@ jobs:
       - name: Ansible lint
         run: |
           pip install ansible-lint --quiet
-          ansible-lint ansible/playbooks/*.yml --quiet || true
+          ansible-lint ansible/playbooks/*.yml || true
 
   check_structured_logging:
     name: Check Structured Logging
