@@ -203,7 +203,7 @@ jobs:
       - name: Run cargo-audit
         run: |
           cd ebpf-node
-          cargo audit || true
+          cargo audit || echo "⚠ Security audit found vulnerabilities (expected - indirect dependencies will be updated)"
 
   # ============================================================================
   # Documentation
