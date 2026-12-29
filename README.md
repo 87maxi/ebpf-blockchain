@@ -14,13 +14,13 @@
 - [Key Features](#key-features)
 - [System Architecture](#system-architecture)
 - [Quick Start](#quick-start)
-- [Documentation](#documentation)
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [API Reference](#api-reference)
 - [Security](#security)
 - [Monitoring](#monitoring)
 - [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -33,7 +33,7 @@ The eBPF Blockchain Laboratory is an **experimental research platform** designed
 1. **Validate advanced blockchain architectures** through functional PoC implementation
 2. **Compare cryptographic technologies** (ZK-SNARK vs FHE vs traditional cryptography)
 3. **Simulate network attacks** in controlled laboratory with multi-node topology
-4. **Generate validated technical knowledge** with benchmarks, benchmarks, and ADRs
+4. **Generate validated technical knowledge** with benchmarks, measurements, and ADRs
 
 ### Technology Stack
 
@@ -43,8 +43,8 @@ The eBPF Blockchain Laboratory is an **experimental research platform** designed
 | **libp2p** | P2P networking (gossipsub, QUIC, DHT) | ✅ Operational |
 | **Rust** | Core implementation language | ✅ Operational |
 | **RocksDB** | Persistent storage | ✅ Operational |
+| **OpenTelemetry** | Distributed tracing & metrics | ✅ Operational |
 | **Prometheus** | Metrics collection | ✅ Operational |
-| **Grafana** | Visualization & monitoring | ✅ Operational |
 
 ---
 
@@ -57,10 +57,10 @@ The eBPF Blockchain Laboratory is an **experimental research platform** designed
 - ✅ **Tracepoints** - System call monitoring
 
 ### Proof of Stake Consensus
-- 🚧 **Validator Rotation** - Round-robin proposer selection
-- 🚧 **Quorum Mechanism** - 2/3 majority voting
-- 🚧 **Slashing Conditions** - Misbehavior penalties
-- 🚧 **Checkpointing** - State recovery points
+- ✅ **Validator Rotation** - Round-robin proposer selection with AtomicU64
+- ✅ **Quorum Mechanism** - 2/3 majority voting with real verification
+- ✅ **Slashing Conditions** - Misbehavior penalties with O(1) counter
+- ✅ **Checkpointing** - State recovery points
 
 ### P2P Networking (libp2p)
 - ✅ **Gossipsub** - Message propagation
@@ -69,70 +69,143 @@ The eBPF Blockchain Laboratory is an **experimental research platform** designed
 - ✅ **DHT** - Distributed hash table
 
 ### Security & Privacy
-- ✅ **Sybil Protection** - Peer identity verification
+- ✅ **Sybil Protection** - Peer identity verification (max 3 connections/IP)
 - ✅ **Replay Protection** - Nonce-based deduplication
 - ✅ **Eclipse Protection** - Network isolation detection
-- 🚧 **FHE Encryption** - Fully Homomorphic Encryption (experimental)
-- 🚧 **ZK-SNARKs** - Zero-knowledge proofs (experimental)
+- ✅ **FHE Encryption** - Fully Homomorphic Encryption (experimental)
+- ✅ **ZK-SNARKs** - Zero-knowledge proofs (experimental)
 
 ### Observability
-- ✅ **Prometheus Metrics** - Time-series metrics export
-- ✅ **Grafana Dashboards** - 11+ preconfigured dashboards
+- ✅ **OpenTelemetry Metrics** - Time-series metrics with OTLP export
+- ✅ **Prometheus Integration** - Compatible metrics export
+- ✅ **Distributed Tracing** - Jaeger, Tempo, SigNoz support
 - ✅ **Structured Logging** - JSON logs with tracing
-- ✅ **Tracing** - Distributed tracing integration
+
+### Performance Optimizations
+- ✅ **HashSet Validators** - O(1) validator operations (10-1000x improvement)
+- ✅ **Prefix Seek** - O(K) quorum verification vs O(N)
+- ✅ **Atomic Counters** - Lock-free proposer rotation
+- ✅ **WriteBatch** - Atomic block persistence
 
 ---
 
 ## 🏗️ System Architecture
 
-### High-Level Overview
+### High-Level Architecture Diagram
 
+```mermaid
+graph TB
+    subgraph "CLIENT LAYER"
+        CLI[CLI Application]
+        WEB[Web UI]
+        EXT[External Apps]
+    end
+    
+    subgraph "API LAYER (Axum)"
+        HTTP[HTTP API :9091]
+        WS[WebSocket :9092]
+        PROM[Prometheus :9090]
+    end
+    
+    subgraph "APPLICATION LAYER (Rust/Tokio)"
+        CONSENSUS[Consensus Engine]
+        TX_POOL[Transaction Pool]
+        STATE[State Manager]
+        P2P[P2P Layer libp2p]
+        SECURITY[Security Module]
+        METRICS[Metrics Collector]
+    end
+    
+    subgraph "STORAGE LAYER"
+        ROCKSDB[RocksDB Persistent Storage]
+    end
+    
+    subgraph "KERNEL SPACE (eBPF)"
+        XDP[XDP Filtering]
+        KPROBES[KProbes Monitoring]
+        TRACE[Tracepoints]
+    end
+    
+    CLI --> HTTP
+    WEB --> HTTP
+    EXT --> HTTP
+    HTTP --> CONSENSUS
+    HTTP --> TX_POOL
+    HTTP --> STATE
+    HTTP --> P2P
+    CONSENSUS --> P2P
+    TX_POOL --> STATE
+    STATE --> ROCKSDB
+    P2P --> SECURITY
+    METRICS --> PROM
+    XDP --> KPROBES
+    KPROBES --> TRACE
+    ROCKSDB --> METRICS
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                      CLIENT LAYER                           │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │    CLI       │  │   Web UI     │  │  External Apps   │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      API LAYER (Axum)                       │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │  HTTP API    │  │  WebSocket   │  │  Prometheus API  │  │
-│  │  :9091       │  │  :9092       │  │  :9090           │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                   APPLICATION LAYER (Rust/Tokio)            │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │  Consensus   │  │   Transaction│  │   State Manager  │  │
-│  │   Engine     │  │     Pool     │  │                  │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │   P2P Layer  │  │  Security    │  │  Metrics         │  │
-│  │  (libp2p)    │  │   Module     │  │  Collector       │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                     STORAGE LAYER                           │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              RocksDB (Persistent Storage)            │  │
-│  └──────────────────────────────────────────────────────┘  │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    KERNEL SPACE (eBPF)                      │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
-│  │    XDP       │  │   KProbes    │  │   Tracepoints    │  │
-│  │  (Filtering) │  │  (Monitoring)│  │  (Debug)         │  │
-│  └──────────────┘  └──────────────┘  └──────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
+
+### Component Interaction Diagram
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant Consensus
+    participant P2P
+    participant Storage
+    participant eBPF
+    
+    Client->>API: POST /transactions
+    API->>Consensus: Validate transaction
+    Consensus->>Storage: Check nonce
+    Storage-->>Consensus: OK
+    Consensus->>P2P: Propagate transaction
+    P2P->>P2P: Gossip propagation
+    P2P->>eBPF: Rate limiting check
+    eBPF-->>P2P: Pass
+    P2P-->>API: Transaction propagated
+    API-->>Client: Transaction accepted
+    
+    Note over Consensus,Storage: Block Creation Cycle
+    Consensus->>Storage: Get latest block
+    Storage-->>Consensus: Block N
+    Consensus->>P2P: Broadcast proposal
+    P2P->>P2P: Validator voting
+    P2P->>P2P: Quorum verification (2/3)
+    P2P->>Storage: Commit block N+1
+    Storage-->>Consensus: Block committed
+```
+
+### Security Architecture
+
+```mermaid
+graph LR
+    subgraph "External Threats"
+        SYBIL[Sybil Attack]
+        REPLAY[Replay Attack]
+        ECLIPSE[Eclipse Attack]
+        DDOS[DDoS Attack]
+    end
+    
+    subgraph "Security Layers"
+        VERIFY[Peer Verification]
+        NONCE[Nonce Validation]
+        DIVERSITY[IP Diversity]
+        RATE[Rate Limiting]
+    end
+    
+    subgraph "eBPF Protection"
+        XDP[XDP Filtering]
+        MONITOR[Monitoring]
+        BLOCK[Blacklist]
+    end
+    
+    SYBIL --> VERIFY
+    REPLAY --> NONCE
+    ECLIPSE --> DIVERSITY
+    DDOS --> RATE
+    RATE --> XDP
+    XDP --> BLOCK
+    MONITOR --> BLOCK
 ```
 
 ---
@@ -187,35 +260,22 @@ cargo build --release
 
 ---
 
-## 📚 Documentation
-
-Complete documentation is available in the `docs/` directory:
-
-| Document | Description |
-|----------|-------------|
-| [docs/CONSOLIDATED.md](docs/CONSOLIDATED.md) | Unified documentation guide |
-| [docs/INDEX.md](docs/INDEX.md) | Documentation index and navigation |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
-| [docs/API.md](docs/API.md) | API reference |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Contribution guidelines |
-| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Current implementation status |
-| [docs/ADR_CONSOLIDATED.md](docs/ADR_CONSOLIDATED.md) | Architecture decisions reference |
-
----
-
 ## ⚙️ Configuration
 
 ### Environment Variables
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `BOOTSTRAP_PEERS` | Comma-separated bootnodes | - |
-| `IFACE` | Network interface | `eth0` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP endpoint for tracing | `http://localhost:4317` |
+| `OTEL_SERVICE_NAME` | Service name for tracing | `ebpf-blockchain-node` |
+| `EBPF_NETWORK_INTERFACE` | Network interface for eBPF | `eth0` |
+| `XDP_ATTACH_MODE` | XDP attach mode | `generic` |
+| `EBPF_MEMLOCK_LIMIT` | eBPF memory limit in KB | `0` (unlimited) |
 | `P2P_PORT` | P2P networking port | `9000` |
-| `API_PORT` | HTTP API port | `9091` |
+| `RPC_PORT` | HTTP API port | `9091` |
 | `WS_PORT` | WebSocket port | `9092` |
 | `METRICS_PORT` | Prometheus port | `9090` |
-| `DATA_DIR` | Database directory | `/var/lib/ebpf-blockchain/data` |
+| `DATA_DIR` | Database directory | `./data/<hostname>` |
 
 ### Configuration File
 
@@ -235,7 +295,7 @@ port = 9091
 cors_origins = ["http://localhost:3000"]
 
 [storage]
-data_dir = "/var/lib/ebpf-blockchain/data"
+data_dir = "./data"
 ```
 
 ---
@@ -258,6 +318,8 @@ http://localhost:9091/api/v1
 | POST | `/transactions` | Create transaction |
 | GET | `/peers` | Connected peers |
 | GET | `/security/events` | Security events |
+| GET | `/health` | Health check |
+| GET | `/metrics` | Prometheus metrics |
 
 ### Example Request
 
@@ -270,11 +332,14 @@ curl -X GET http://localhost:9091/api/v1/node/info \
 ```json
 {
   "node_id": "12D3KooW...",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "uptime_seconds": 3600,
   "peers_connected": 5,
   "current_height": 42,
-  "is_validator": true
+  "is_validator": true,
+  "proposer_rotation_index": 1234,
+  "blocks_proposed": 42,
+  "transactions_processed": 156
 }
 ```
 
@@ -286,10 +351,11 @@ See [docs/API.md](docs/API.md) for complete API documentation.
 
 ### Security Features
 
-- **Sybil Attack Protection** - Peer identity verification
-- **Replay Attack Protection** - Nonce-based deduplication
+- **Sybil Attack Protection** - Peer identity verification (max 3 connections per IP)
+- **Replay Attack Protection** - Nonce-based deduplication (300s expiration)
 - **Eclipse Attack Detection** - Network diversity monitoring
-- **DDoS Mitigation** - Rate limiting and filtering
+- **DDoS Mitigation** - Rate limiting and XDP filtering
+- **Slashing Conditions** - Validator misbehavior penalties
 
 ### Known Security Considerations
 
@@ -305,28 +371,38 @@ See [docs/security/README.md](docs/security/README.md) for details.
 
 ## 📊 Monitoring
 
-### Prometheus Metrics
+### OpenTelemetry Metrics
 
-Metrics are exposed at `http://localhost:9090/metrics`:
+Metrics are exposed via OTLP at `http://localhost:4317`:
+
+```protobuf
+// Available metrics
+ebpf_node_xdp_packets_total
+ebpf_node_xdp_packets_dropped_total
+ebpf_node_peers_connected
+ebpf_node_blocks_proposed_total
+ebpf_node_transactions_processed_total
+ebpf_node_slashing_events_total
+```
+
+### Prometheus Integration
+
+Metrics available at `http://localhost:9090/metrics`:
 
 ```
 # eBPF Metrics
-ebpf_xdp_packets_total
-ebpf_kprobe_latencies_seconds
-ebpf_programs_loaded
+ebpf_node_xdp_packets_processed_total{node="default"} 1000
+ebpf_kprobe_hit_count{probe_name="network_handler"} 500
 
 # Network Metrics
-p2p_peers_connected
-p2p_messages_received_total
+ebpf_node_peers_connected{status="active"} 5
 
 # Consensus Metrics
-consensus_height
-consensus_votes_total
-consensus_blocks_proposed
+ebpf_node_blocks_proposed_total 42
+ebpf_node_slashing_events_total 0
 
 # Transaction Metrics
-transactions_processed_total
-transactions_pending
+ebpf_node_transactions_processed_total 156
 ```
 
 ### Grafana Dashboards
@@ -377,7 +453,26 @@ rm -rf /var/lib/ebpf-blockchain/data/*
 # Restart node to rebuild
 ```
 
-For more issues, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+For more issues, see [docs/troubleshooting.md](docs/troubleshooting.md).
+
+---
+
+## 📚 Documentation
+
+Complete documentation available in `docs/`:
+
+| Document | Description |
+|----------|-------------|
+| [docs/CONSOLIDATED.md](docs/CONSOLIDATED.md) | Unified documentation guide |
+| [docs/INDEX.md](docs/INDEX.md) | Documentation index and navigation |
+| [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | System architecture |
+| [docs/api/API.md](docs/api/API.md) | API reference |
+| [docs/refactoring/ROADMAP.md](docs/refactoring/ROADMAP.md) | Refactoring roadmap |
+| [docs/implementation/IMPLEMENTATION.md](docs/implementation/IMPLEMENTATION.md) | Implementation status |
+| [docs/testing/TESTING.md](docs/testing/TESTING.md) | Testing guide |
+| [docs/operations/OPERATIONS.md](docs/operations/OPERATIONS.md) | Operations guide |
+| [docs/security/README.md](docs/security/README.md) | Security documentation |
+| [docs/monitoring/MONITORING.md](docs/monitoring/MONITORING.md) | Monitoring guide |
 
 ---
 
@@ -386,8 +481,8 @@ For more issues, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 We welcome contributions! Please see:
 
 - [Contributing Guide](docs/CONTRIBUTING.md)
-- [Architecture Documentation](docs/ARCHITECTURE.md)
-- [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
+- [Architecture Documentation](docs/architecture/ARCHITECTURE.md)
+- [Implementation Status](docs/implementation/IMPLEMENTATION.md)
 
 ### Development Setup
 
