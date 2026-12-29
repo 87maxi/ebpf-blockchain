@@ -1,6 +1,7 @@
 //! NodeState implementation module
 //! Contains the NodeState struct and its methods
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -17,7 +18,7 @@ use crate::security::{
 };
 
 /// Node state shared across the application
-/// 
+///
 /// ⚠️ TODO: This is a transitional structure. In Phase 3, this will be replaced
 /// by NodeContext with 6 specialized services (NodeIdentity, BlockStorage,
 /// SecurityServices, ConsensusCoordinator, NodeMetrics, NodeConfig).
@@ -30,11 +31,11 @@ pub struct NodeState {
     pub eclipse_protection: EclipseProtection,
     pub tx_rpc: mpsc::Sender<Transaction>,
     pub tx_ws: broadcast::Sender<String>,
-    pub config: crate::config::node::NodeConfig,
+    pub config: NodeConfig,
     /// Strongly-typed validator ID (Newtype for compile-time safety)
     pub local_peer_id: ValidatorId,
-    /// Validator peers as strongly-typed IDs with read-write lock for concurrency
-    pub validator_peers: Arc<RwLock<Vec<ValidatorId>>>,
+    /// Validator peers as strongly-typed IDs with HashSet for O(1) lookups
+    pub validator_peers: Arc<RwLock<HashSet<ValidatorId>>>,
     pub blocks_proposed: AtomicU64,
     pub transactions_processed: AtomicU64,
     #[allow(dead_code)]
@@ -59,7 +60,7 @@ impl NodeState {
         eclipse_protection: EclipseProtection,
         tx_rpc: mpsc::Sender<Transaction>,
         tx_ws: broadcast::Sender<String>,
-        config: crate::config::node::NodeConfig,
+        config: NodeConfig,
         local_peer_id: ValidatorId,
         signing_key: Arc<ed25519_dalek::SigningKey>,
         verifying_key: Arc<ed25519_dalek::VerifyingKey>,
@@ -76,7 +77,7 @@ impl NodeState {
             tx_ws,
             config,
             local_peer_id,
-            validator_peers: Arc::new(RwLock::new(Vec::new())),
+            validator_peers: Arc::new(RwLock::new(HashSet::new())),
             blocks_proposed: AtomicU64::new(0),
             transactions_processed: AtomicU64::new(0),
             hot_reload_manager: Arc::new(crate::ebpf::hot_reload::EbpfHotReloadManager::new(
@@ -93,22 +94,20 @@ impl NodeState {
     pub fn get_next_proposer(&self) -> Option<ValidatorId> {
         // Atomic increment - no lock needed for counter
         let idx = self.proposer_rotation_index.fetch_add(1, Ordering::Relaxed);
-        
-        let validators = self.validator_peers.read().unwrap();
+
+        let validators: Vec<ValidatorId> = self.validator_peers.read().unwrap().iter().cloned().collect();
         if validators.is_empty() {
             return None;
         }
-        
+
         let proposer = validators[(idx as usize) % validators.len()];
         Some(proposer)
     }
 
-    /// Register a validator peer
+    /// Register a validator peer with O(1) HashSet insert
     pub fn register_validator(&self, peer_id: ValidatorId) {
-        let mut validators = self.validator_peers.write().unwrap();
-        if !validators.contains(&peer_id) {
-            validators.push(peer_id);
-        }
+        self.validator_peers.write().unwrap().insert(peer_id);
+        // HashSet::insert automatically handles duplicates - no contains check needed
     }
 
     /// Get validator peers count
@@ -116,10 +115,20 @@ impl NodeState {
         self.validator_peers.read().unwrap().len()
     }
 
+    /// Check if a validator is registered with O(1) HashSet contains
+    pub fn is_validator(&self, peer_id: &ValidatorId) -> bool {
+        self.validator_peers.read().unwrap().contains(peer_id)
+    }
+
+    /// Get all validators as Vec (useful for iteration)
+    pub fn get_all_validators(&self) -> Vec<ValidatorId> {
+        self.validator_peers.read().unwrap().iter().cloned().collect()
+    }
+
     /// Get current proposer (without rotation)
     pub fn get_current_proposer(&self) -> Option<ValidatorId> {
         let idx = self.proposer_rotation_index.load(Ordering::Relaxed);
-        let validators = self.validator_peers.read().unwrap();
+        let validators: Vec<ValidatorId> = self.validator_peers.read().unwrap().iter().cloned().collect();
         if validators.is_empty() {
             return None;
         }
