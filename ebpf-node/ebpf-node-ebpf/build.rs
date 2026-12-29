@@ -11,5 +11,5 @@ fn main() {
 
     // The aya-ebpf crate handles compilation through its build system
     // We just need to ensure the target is correct
-    println!("cargo:rustc-link-arg=-fuse-ld=llvm");
+    println!("cargo:rustc-link-arg=-fuse-ld=lld");
 }
