@@ -141,11 +141,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libssl-dev pkg-config libelf-dev libbpf-dev
 
-      - name: Build eBPF binaries (optional - requires aya-build)
-        run: |
-          cd ${{ env.PROJECT_DIR }}
-          cargo build --release --package ebpf-node-ebpf || echo "eBPF build requires special environment - skipping"
-        continue-on-error: true
+      # Note: eBPF binaries build is skipped - requires specialized toolchain
+      # Run locally with proper eBPF toolchain installed (Clang, llvm, bpftool, etc.)
 
       - name: Run unit tests
         run: |
