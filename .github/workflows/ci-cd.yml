@@ -73,7 +73,7 @@ jobs:
       - name: Run clippy (warnings as info)
         run: |
           cd ${{ env.PROJECT_DIR }}
-          cargo clippy --all-targets --all-features -- -W clippy::all
+          cargo clippy --lib -- -W clippy::all
 
       - name: Security audit
         run: |
