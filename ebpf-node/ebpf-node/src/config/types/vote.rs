@@ -4,13 +4,15 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-/// Vote structure for consensus
-#[derive(Clone, Debug, Serialize, Deserialize)]
+use crate::config::types::{ValidatorId, TxId};
+
+/// Vote structure for consensus with strongly-typed identifiers
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Vote {
-    pub tx_id: String,
-    pub voter_id: String,
+    pub tx_id: TxId,
+    pub voter_id: ValidatorId,
     pub timestamp: u64,
-    pub validator_id: String,
+    pub validator_id: ValidatorId,
 }
 
 impl Vote {
@@ -19,8 +21,8 @@ impl Vote {
         serde_json::to_string(self).unwrap_or_default().into_bytes()
     }
 
-    /// Create a new vote
-    pub fn new(tx_id: String, voter_id: String, validator_id: String) -> Self {
+    /// Create a new vote with strongly-typed identifiers
+    pub fn new(tx_id: TxId, voter_id: ValidatorId, validator_id: ValidatorId) -> Self {
         Self {
             tx_id,
             voter_id,

@@ -10,8 +10,8 @@ use libp2p::PeerId;
 use std::collections::HashSet;
 use anyhow::{Result, bail};
 
-// Re-export Transaction from config types
-use crate::config::types::transaction::Transaction;
+// Re-export Transaction and BlockHash from config types
+use crate::config::types::{BlockHash, Transaction};
 
 // =============================================================================
 // BlockHeader - Cabecera formal del bloque (DERIVED from Block)
@@ -96,15 +96,15 @@ pub struct BlockSignature {
 pub struct Block {
     /// Altura del bloque
     pub height: u64,
-    /// Hash del bloque (hex string)
+    /// Hash del bloque (BlockHash)
     #[serde(default)]
-    pub hash: String,
+    pub hash: BlockHash,
     /// Hash del bloque anterior
     #[serde(default)]
-    pub parent_hash: String,
+    pub parent_hash: BlockHash,
     /// Validador que propuso el bloque
     #[serde(default)]
-    pub proposer: String,
+    pub proposer: ValidatorId,
     /// Timestamp de creación en Unix epoch
     #[serde(default)]
     pub timestamp: u64,
@@ -125,11 +125,11 @@ pub struct Block {
 }
 
 impl Block {
-    /// Crear nuevo bloque con todos los campos necesarios
+    /// Create new block with all fields needed
     pub fn new(
         height: u64,
-        parent_hash: String,
-        proposer: String,
+        parent_hash: BlockHash,
+        proposer: ValidatorId,
         timestamp: u64,
         total_validators: usize,
         transactions: Vec<Transaction>,
@@ -150,18 +150,21 @@ impl Block {
         }
     }
 
-    /// Calcular hash inicial del bloque
-    fn compute_initial_hash(height: u64, parent_hash: &str, proposer: &str, timestamp: u64) -> String {
+    /// Calculate initial block hash
+    fn compute_initial_hash(height: u64, parent_hash: &BlockHash, proposer: &ValidatorId, timestamp: u64) -> BlockHash {
         let mut hasher = Hasher::new();
         hasher.update(height.to_string().as_bytes());
         hasher.update(parent_hash.as_bytes());
-        hasher.update(proposer.as_bytes());
+        hasher.update(proposer.to_base58().as_bytes());
         hasher.update(timestamp.to_string().as_bytes());
-        format!("0x{:x}", hasher.finalize().as_bytes())
+        let bytes = hasher.finalize().as_bytes();
+        let mut arr = [0u8; 32];
+        arr.copy_from_slice(&bytes[..32]);
+        BlockHash::from_bytes(arr)
     }
 
-    /// Calcular hash completo del bloque (from flat fields)
-    pub fn compute_block_hash(&self) -> String {
+    /// Calculate full block hash (from flat fields)
+    pub fn compute_block_hash(&self) -> BlockHash {
         Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
     }
 
@@ -170,19 +173,8 @@ impl Block {
     /// ⚠️ CONSISTENCY FIX: This is the only way to get BlockHeader
     /// BlockHeader is now derived, not stored
     pub fn to_header(&self) -> BlockHeader {
-        // Parse proposer as PeerId for header
-        // For now, create a mock PeerId from the proposer string
-        // In production, proposer should be stored as PeerId directly
-        let proposer_id = PeerId::from_bytes(&[0u8; 32]).unwrap_or_else(|_| {
-            // Fallback: create from bytes derived from proposer
-            let mut bytes = [0u8; 32];
-            let proposer_bytes = self.proposer.as_bytes();
-            let len = proposer_bytes.len().min(32);
-            bytes[..len].copy_from_slice(&proposer_bytes[..len]);
-            PeerId::from_bytes(&bytes).unwrap_or_else(|_| {
-                PeerId::from_bytes(&[0u8; 32]).unwrap()
-            })
-        });
+        // proposer is now ValidatorId which contains PeerId directly
+        let proposer_id = *self.proposer.as_peer_id();
 
         // Compute transaction root
         let tx_root = self.compute_tx_root();
@@ -194,7 +186,7 @@ impl Block {
             self.height,
             self.timestamp,
             proposer_id,
-            [0u8; 32], // prev_hash would need to be stored or computed
+            *self.parent_hash.as_bytes(),
             tx_root,
             [0u8; 32], // state_root would need to be computed
             merkle_root,
@@ -291,20 +283,20 @@ impl Block {
 // BlockSummary - Resumen para API
 // =============================================================================
 
-/// Resumen de bloque para respuestas de API (datos mínimos)
+/// Block summary for API responses (minimal data)
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct BlockSummary {
-    /// Altura del bloque
+    /// Block height
     pub height: u64,
-    /// Hash del bloque (hex string)
+    /// Block hash (hex string)
     pub hash: String,
-    /// Validador que propuso
+    /// Proposer validator (base58)
     pub proposer_id: String,
     /// Timestamp
     pub timestamp: u64,
-    /// Número de transacciones
+    /// Number of transactions
     pub transactions: usize,
-    /// Número total de validadores
+    /// Total number of validators
     pub total_validators: usize,
 }
 
@@ -312,8 +304,8 @@ impl From<&Block> for BlockSummary {
     fn from(block: &Block) -> Self {
         Self {
             height: block.height,
-            hash: block.compute_block_hash(),
-            proposer_id: block.proposer.clone(),
+            hash: block.compute_block_hash().to_hex_prefix(),
+            proposer_id: block.proposer.to_base58(),
             timestamp: block.timestamp,
             transactions: block.transactions.len(),
             total_validators: block.total_validators,
@@ -370,28 +362,34 @@ mod tests {
     #[test]
     fn test_block_new() {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
-        let mut block = Block::new(
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
+        let block = Block::new(
             1,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer.clone(),
             1000000,
             3,
             vec![tx],
         );
 
         assert_eq!(block.height, 1);
-        assert_eq!(block.proposer, "validator_1");
+        assert_eq!(block.proposer, proposer);
         assert_eq!(block.transactions.len(), 1);
-        assert!(block.hash.starts_with("0x"));
+        assert!(block.hash.to_hex().starts_with("0x"));
     }
 
     #[test]
     fn test_block_verify_positive() {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let mut block = Block::new(
             1,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer,
             1000000,
             3,
             vec![tx],
@@ -403,10 +401,13 @@ mod tests {
 
     #[test]
     fn test_block_verify_duplicate_nullifier() {
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let mut block = Block::new(
             1,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer,
             1000000,
             3,
             vec![],
@@ -421,10 +422,13 @@ mod tests {
 
     #[test]
     fn test_compute_tx_root_empty() {
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let block = Block::new(
             1,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer,
             1000000,
             3,
             vec![],
@@ -439,10 +443,13 @@ mod tests {
     fn test_block_summary_from_block() {
         let tx1 = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let tx2 = Transaction::new("tx_002".to_string(), "data_002".to_string(), 2);
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let block = Block::new(
             42,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer,
             2000000,
             5,
             vec![tx1, tx2],
@@ -459,10 +466,13 @@ mod tests {
     #[test]
     fn test_block_to_header() {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let block = Block::new(
             1,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer.clone(),
             1000000,
             3,
             vec![tx],
@@ -475,15 +485,19 @@ mod tests {
         assert_eq!(header.height, block.height);
         assert_eq!(header.timestamp, block.timestamp);
         assert_eq!(header.total_validators, block.total_validators);
+        assert_eq!(header.proposer_id, *proposer.as_peer_id());
     }
 
     #[test]
     fn test_block_consistency_flat_vs_header() {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
+        let parent_hash = BlockHash::genesis();
+        let proposer = ValidatorId::from_peer_id(generate_peer_id());
+        
         let block = Block::new(
             42,
-            "parent_hash".to_string(),
-            "validator_1".to_string(),
+            parent_hash,
+            proposer.clone(),
             2000000,
             5,
             vec![tx],
@@ -492,7 +506,7 @@ mod tests {
         // Flat field access
         let flat_height = block.height;
         let flat_timestamp = block.timestamp;
-        let flat_proposer = block.proposer.clone();
+        let flat_proposer = block.proposer;
         let flat_validators = block.total_validators;
 
         // Header derivation
@@ -502,12 +516,12 @@ mod tests {
         assert_eq!(header.height, flat_height);
         assert_eq!(header.timestamp, flat_timestamp);
         assert_eq!(header.total_validators, flat_validators);
-        // proposer_id is derived from proposer string
-        assert_eq!(header.proposer_id.to_string(), flat_proposer);
+        assert_eq!(header.proposer_id, *flat_proposer.as_peer_id());
 
         // BlockSummary from Block
         let summary = BlockSummary::from(&block);
         assert_eq!(summary.height, flat_height);
         assert_eq!(summary.timestamp, flat_timestamp);
+        assert_eq!(summary.proposer_id, flat_proposer.to_base58());
     }
 }
