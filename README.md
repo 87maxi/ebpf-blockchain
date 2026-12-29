@@ -193,13 +193,13 @@ Complete documentation is available in the `docs/` directory:
 
 | Document | Description |
 |----------|-------------|
-| [docs/INDEX.md](docs/INDEX.md) | Documentation index |
+| [docs/CONSOLIDATED.md](docs/CONSOLIDATED.md) | Unified documentation guide |
+| [docs/INDEX.md](docs/INDEX.md) | Documentation index and navigation |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deployment guide |
 | [docs/API.md](docs/API.md) | API reference |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Contribution guidelines |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common issues |
-| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Current status |
+| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Current implementation status |
+| [docs/ADR_CONSOLIDATED.md](docs/ADR_CONSOLIDATED.md) | Architecture decisions reference |
 
 ---
 
