@@ -76,8 +76,8 @@ pub const DEFAULT_RPC_PORT: u16 = 8080;
 pub const DEFAULT_WS_PORT: u16 = 9092;
 pub const DEFAULT_P2P_PORT: u16 = 50000;
 
-// Metrics fallback ports
-pub const METRICS_FALLBACK_PORTS: &[u16] = &[9091, 9092, 8080, 3000];
+// Metrics fallback port sequence (tried in order if primary fails)
+pub const METRICS_FALLBACK_PORT_SEQUENCE: &[u16] = &[9091, 9092, 8080, 3000];
 
-// RPC fallback ports
-pub const RPC_FALLBACK_PORTS: &[u16] = &[9092, 8080, 3000, 8081];
+// RPC fallback port sequence (tried in order if primary fails)
+pub const RPC_FALLBACK_PORT_SEQUENCE: &[u16] = &[9092, 8080, 3000, 8081];

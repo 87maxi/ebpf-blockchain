@@ -12,8 +12,8 @@ mod port_configuration_tests {
         DEFAULT_RPC_PORT,
         DEFAULT_WS_PORT,
         DEFAULT_P2P_PORT,
-        METRICS_FALLBACK_PORTS,
-        RPC_FALLBACK_PORTS,
+        METRICS_FALLBACK_PORT_SEQUENCE,
+        RPC_FALLBACK_PORT_SEQUENCE,
     };
 
     #[test]
@@ -439,9 +439,9 @@ mod constants_documentation_tests {
     #[test]
     fn test_fallback_ports_documented() {
         // Document fallback ports in order of preference
-        assert_eq!(crate::config::METRICS_FALLBACK_PORTS[0], 9091,
+        assert_eq!(crate::config::METRICS_FALLBACK_PORT_SEQUENCE[0], 9091,
             "First fallback for metrics server");
-        assert_eq!(crate::config::RPC_FALLBACK_PORTS[0], 9092,
+        assert_eq!(crate::config::RPC_FALLBACK_PORT_SEQUENCE[0], 9092,
             "First fallback for RPC server");
     }
 }

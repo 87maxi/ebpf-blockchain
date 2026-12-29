@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use config::cli::{Opt, load_saved_peers, save_peers, get_bootstrap_peers_from_env, get_ip_from_multiaddr};
-use config::{NodeState, NodeConfig, Block, Transaction, METRICS_FALLBACK_PORTS, RPC_FALLBACK_PORTS};
+use config::{NodeState, NodeConfig, Block, Transaction, METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE};
 use clap::Parser;
 use db::rocksdb::init_db;
 use db::backup::schedule_backups;
@@ -402,7 +402,7 @@ async fn main() -> anyhow::Result<()> {
             }
         } else {
             warn!("Failed to bind Prometheus metrics to {}. Trying fallback ports...", bind_addr);
-            for fallback_port in METRICS_FALLBACK_PORTS {
+            for fallback_port in METRICS_FALLBACK_PORT_SEQUENCE {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
                     info!("Prometheus metrics server listening on {} (fallback)", fallback_addr);
@@ -424,7 +424,7 @@ async fn main() -> anyhow::Result<()> {
             }
         } else {
             warn!("Failed to bind REST API to {}. Trying fallback ports...", bind_addr);
-            for fallback_port in RPC_FALLBACK_PORTS {
+            for fallback_port in RPC_FALLBACK_PORT_SEQUENCE {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
                     info!("REST API server listening on {} (fallback)", fallback_addr);

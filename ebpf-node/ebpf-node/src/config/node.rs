@@ -9,21 +9,10 @@
 pub mod types;
 pub mod state;
 
-// =============================================================================
-// Configuration Constants
-// =============================================================================
-
-/// Default ports for node services
-pub const DEFAULT_METRICS_PORT: u16 = 9090;
-pub const DEFAULT_RPC_PORT: u16 = 8080;
-pub const DEFAULT_WS_PORT: u16 = 9092;
-pub const DEFAULT_P2P_PORT: u16 = 50000;
-
-/// Fallback ports for metrics server
-pub const METRICS_FALLBACK_PORTS: &[u16] = &[9091, 9092, 8080, 3000];
-
-/// Fallback ports for RPC server
-pub const RPC_FALLBACK_PORTS: &[u16] = &[9092, 8080, 3000, 8081];
+use crate::config::constants::{
+    DEFAULT_METRICS_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT, DEFAULT_P2P_PORT,
+    METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE,
+};
 
 /// Get port from environment variable or use default
 ///
