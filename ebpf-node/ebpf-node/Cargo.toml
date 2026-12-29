@@ -46,11 +46,11 @@ rand = "0.8"  # For hostname fallback (Phase 5)
 chrono = { version = "0.4", features = ["serde"] }
 
 # OpenTelemetry - Unified Observability
-opentelemetry = { version = "0.24", features = ["trace", "metrics", "api"] }
-opentelemetry_sdk = { version = "0.24", features = ["trace", "metrics", "rt-tokio"] }
-opentelemetry-otlp = { version = "0.24", features = ["trace", "metrics", "grpc-tonic"] }
-opentelemetry-prometheus = "0.24"  # For Prometheus export from OTLP
-opentelemetry-stdout = { version = "0.24", features = ["trace", "metrics"] }
+opentelemetry = { version = "0.33", features = ["trace", "metrics"] }
+opentelemetry_sdk = { version = "0.33", features = ["trace", "metrics", "rt-tokio"] }
+opentelemetry-otlp = { version = "0.33", features = ["trace", "metrics", "grpc-tonic"] }
+opentelemetry-prometheus = "0.33"  # For Prometheus export from OTLP
+opentelemetry-stdout = { version = "0.33", features = ["trace", "metrics"] }
 
 # gRPC for OTLP
 tonic = "0.11"
