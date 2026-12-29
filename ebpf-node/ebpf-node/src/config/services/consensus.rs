@@ -5,7 +5,7 @@
 //! - Proposer rotation
 //! - FHE consensus coordination
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use libp2p::PeerId;
 
@@ -15,9 +15,9 @@ use crate::p2p::fhe_consensus::FHEConsensus;
 /// ConsensusCoordinator Service
 ///
 /// Coordinates consensus operations with:
-//! - Validator set with read-write locking for concurrency
-//! - Atomic proposer rotation index (lock-free)
-//! - FHE consensus handle for encrypted voting
+/// - Validator set with read-write locking for concurrency
+/// - Atomic proposer rotation index (lock-free)
+/// - FHE consensus handle for encrypted voting
 #[derive(Debug)]
 pub struct ConsensusCoordinator {
     /// Validator peers with read-write lock for concurrent access
