@@ -24,19 +24,19 @@ pub const CHECKPOINT_INTERVAL: u64 = 100;
 // Network Parameters
 // =============================================================================
 
-// Kademlia publication interval (seconds)
+// Kademlia publication interval in seconds
 pub const KADEMLIA_PUBLICATION_INTERVAL_SECS: u64 = 60;
 
-// Kademlia provider publication interval (seconds)
+// Kademlia provider publication interval in seconds
 pub const KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS: u64 = 3600;
 
 // Connection retry count
 pub const CONNECTION_RETRIES: u32 = 10;
 
-// Connection retry interval (seconds)
-pub const CONNECTION_RETRY_INTERVAL_SECS: u64 = 30;
+// Connection retry interval in seconds
+pub const CONNECTION_RETRY_INTERVAL: u64 = 30;
 
-// Idle connection timeout (seconds)
+// Idle connection timeout in seconds
 pub const IDLE_CONNECTION_TIMEOUT_SECS: u64 = 120;
 
 // =============================================================================
@@ -46,7 +46,7 @@ pub const IDLE_CONNECTION_TIMEOUT_SECS: u64 = 120;
 // Sybil protection: max connections per IP
 pub const SYBIL_MAX_CONNECTIONS_PER_IP: u32 = 3;
 
-// Consensus round timeout (seconds)
+// Consensus round timeout in seconds
 pub const CONSENSUS_ROUND_TIMEOUT_SECS: u64 = 30;
 
 // =============================================================================
@@ -76,8 +76,31 @@ pub const DEFAULT_RPC_PORT: u16 = 8080;
 pub const DEFAULT_WS_PORT: u16 = 9092;
 pub const DEFAULT_P2P_PORT: u16 = 50000;
 
-// Metrics fallback port sequence (tried in order if primary fails)
-pub const METRICS_FALLBACK_PORT_SEQUENCE: &[u16] = &[9091, 9092, 8080, 3000];
+// Metrics fallback ports sequence (tried in order if primary fails)
+pub const METRICS_FALLBACK_PORTS: &[u16] = &[9091, 9092, 8080, 3000];
 
-// RPC fallback port sequence (tried in order if primary fails)
-pub const RPC_FALLBACK_PORT_SEQUENCE: &[u16] = &[9092, 8080, 3000, 8081];
+// RPC fallback ports sequence (tried in order if primary fails)
+pub const RPC_FALLBACK_PORTS: &[u16] = &[9092, 8080, 3000, 8081];
+
+// =============================================================================
+// Environment Variable Names (Phases 3-4 Implementation)
+// =============================================================================
+
+// Network interface configuration
+pub const EBPF_NETWORK_INTERFACE: &str = "EBPF_NETWORK_INTERFACE";
+pub const XDP_ATTACH_MODE: &str = "XDP_ATTACH_MODE";
+pub const EBPF_MEMLOCK_LIMIT: &str = "EBPF_MEMLOCK_LIMIT";
+
+// Port configuration
+pub const METRICS_PORT: &str = "METRICS_PORT";
+pub const RPC_PORT: &str = "RPC_PORT";
+pub const WS_PORT: &str = "WS_PORT";
+pub const P2P_PORT: &str = "P2P_PORT";
+
+// Data directory configuration
+pub const DATA_DIR: &str = "DATA_DIR";
+
+// Environment variables with backward compatibility
+pub const METRICS_FALLBACK_PORT_SEQUENCE_OLD: &[u16] = &[9091, 9092, 8080, 3000];
+pub const RPC_FALLBACK_PORT_SEQUENCE_OLD: &[u16] = &[9092, 8080, 3000, 8081];
+
