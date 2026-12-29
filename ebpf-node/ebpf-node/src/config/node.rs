@@ -9,6 +9,45 @@
 pub mod types;
 pub mod state;
 
+// =============================================================================
+// NodeConfig - Node configuration structure
+// =============================================================================
+
+use std::path::PathBuf;
+
+/// Node configuration
+/// 
+/// Central configuration for all node settings
+#[derive(Debug, Clone)]
+pub struct NodeConfig {
+    /// Network interface (e.g., eth0, docker0)
+    pub iface: String,
+    /// P2P network port
+    pub network_p2p_port: u16,
+    /// Prometheus metrics port
+    pub metrics_port: u16,
+    /// REST API port
+    pub rpc_port: u16,
+    /// WebSocket port
+    pub ws_port: u16,
+    /// Data directory path (optional, defaults to ./data/<hostname>)
+    pub data_dir: Option<PathBuf>,
+}
+
+impl NodeConfig {
+    /// Create default NodeConfig
+    pub fn new(iface: String, network_p2p_port: u16, metrics_port: u16, rpc_port: u16, ws_port: u16) -> Self {
+        Self {
+            iface,
+            network_p2p_port,
+            metrics_port,
+            rpc_port,
+            ws_port,
+            data_dir: None,
+        }
+    }
+}
+
 use crate::config::constants::{
     DEFAULT_METRICS_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT, DEFAULT_P2P_PORT,
     METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE,
@@ -60,19 +99,4 @@ pub fn format_iso_timestamp(timestamp: u64) -> String {
     let dt = chrono::DateTime::from_timestamp(timestamp as i64, 0)
         .unwrap_or_else(|| chrono::DateTime::from_timestamp(0, 0).unwrap());
     dt.to_rfc3339()
-}
-
-/// Error message for transaction creation
-pub fn tx_create_error(error: &str) -> String {
-    format!("Transaction creation failed: {}", error)
-}
-
-/// Error message for transaction retrieval
-pub fn tx_get_error(error: &str) -> String {
-    format!("Transaction retrieval failed: {}", error)
-}
-
-/// Error message for security actions
-pub fn security_action_error(action: &str, error: &str) -> String {
-    format!("Security action '{}' failed: {}", action, error)
 }
