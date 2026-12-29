@@ -75,6 +75,7 @@ debug = false            # No debug info in release
 [profile.dev]
 opt-level = 0
 debug = true
+panic = "unwind"  # Required for cargo test compilation
 
 [profile.test]
 inherits = "dev"
