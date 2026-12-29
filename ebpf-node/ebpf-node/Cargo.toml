@@ -40,6 +40,7 @@ hex = { workspace = true, features = ["serde"] }
 # Cryptography: BLAKE3 for block hashing, subtle for constant-time comparisons
 blake3 = "1.5"
 subtle = "2.6"
+rand = "0.8"  # For hostname fallback (Phase 5)
 
 # Time handling
 chrono = { version = "0.4", features = ["serde"] }
