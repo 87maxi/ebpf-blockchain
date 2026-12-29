@@ -1,8 +1,8 @@
 # 📘 eBPF Blockchain Documentation
 
-**Version:** 2.0  
-**Status:** ✅ Consolidated  
-**Last Updated:** 2026-12-25
+**Version:** 3.0 - Consolidated  
+**Status:** ✅ Fully Consolidated  
+**Last Updated:** 2026-12-29
 
 ---
 
@@ -13,6 +13,7 @@
 | Document | Description |
 |----------|-------------|
 | **[README.md](../README.md)** | Project overview and quick start |
+| **[CONSOLIDATED.md](CONSOLIDATED.md)** | Unified documentation guide |
 | **[ARCHITECTURE.md](ARCHITECTURE.md)** | Complete system architecture |
 | **[API.md](API.md)** | API reference and endpoints |
 | **[CONTRIBUTING.md](CONTRIBUTING.md)** | Contribution guidelines |
@@ -22,48 +23,47 @@
 | Document | Description |
 |----------|-------------|
 | **[IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)** | Current implementation status |
-| **[IMPLEMENTATION_ANALYSIS.md](IMPLEMENTATION_ANALYSIS.md)** | Deep implementation analysis |
+
+### Reference & Decision Records
+
+| Document | Description |
+|----------|-------------|
+| **[ADR_CONSOLIDATED.md](ADR_CONSOLIDATED.md)** | All ADRs consolidated reference |
+| **[adr/README.md](adr/README.md)** | Architecture Decision Records |
 
 ### Technical Deep Dives
 
-| Category | Documents |
-|----------|-----------|
+| Category | Description |
+|----------|-------------|
 | **[eBPF](eBPF/)** | XDP, KProbes, hot-reload |
 | **[Consensus](consensus/)** | Proof of Stake mechanism |
 | **[Security](security/)** | Security architecture |
 | **[Monitoring](monitoring/)** | Observability setup |
 
-### Reference
+### Archive
 
-| Document | Description |
-|----------|-------------|
-| **[adr/README.md](adr/README.md)** | Architecture Decision Records |
-| **[wiki/README.md](wiki/README.md)** | Common questions and answers |
+| Directory | Description |
+|-----------|-------------|
+| **[archive/obsolete/](archive/obsolete/)** | Obsolete and duplicate documentation |
+| **[archive/session-logs/](archive/session-logs/)** | Session logs and checkpoints |
+| **[archive/wiki/](archive/wiki/)** | Archived wiki documentation |
 
 ---
 
 ## 🎯 Project Overview
 
-The eBPF Blockchain Laboratory is an experimental system that combines three cutting-edge technologies:
+The eBPF Blockchain Laboratory is an **experimental research platform** designed to:
 
-- **eBPF** - Kernel-level network observability and security (XDP, KProbes)
-- **Proof of Stake** - Distributed consensus with validator rotation and slashing
-- **libp2p** - Decentralized P2P networking (gossipsub, DHT, QUIC)
-
-### Key Features
-
-- ✅ Real-time network packet analysis at kernel level
-- ✅ Byzantine Fault Tolerant consensus
-- ✅ Encrypted P2P communication
-- ✅ Prometheus metrics and Grafana dashboards
-- ✅ Hot-reload eBPF programs without restart
-- ✅ Security threat detection and mitigation
+1. **Validate advanced blockchain architectures** through functional PoC implementation
+2. **Compare cryptographic technologies** (ZK-SNARK vs FHE vs traditional cryptography)
+3. **Simulate network attacks** in controlled laboratory with multi-node topology
+4. **Generate validated technical knowledge** with benchmarks, benchmarks, and ADRs
 
 ### Technology Stack
 
 | Technology | Purpose | Status |
 |------------|---------|--------|
-| **eBPF** | Kernel observability (XDP, KProbes) | ✅ Operational |
+| **eBPF** | Kernel network observability (XDP, KProbes) | ✅ Operational |
 | **libp2p** | P2P networking (gossipsub, QUIC, DHT) | ✅ Operational |
 | **Rust** | Core implementation language | ✅ Operational |
 | **RocksDB** | Persistent storage | ✅ Operational |
@@ -76,33 +76,44 @@ The eBPF Blockchain Laboratory is an experimental system that combines three cut
 
 ```
 docs/
-├── INDEX.md                    ← This index
-├── README.md                   ← Main documentation (alias to INDEX.md)
-├── ARCHITECTURE.md             ← System architecture
-├── API.md                      ← API documentation
-├── CONTRIBUTING.md             ← Contribution guidelines
-├── IMPLEMENTATION_STATUS.md    ← Current implementation status
-├── IMPLEMENTATION_ANALYSIS.md  ← Deep implementation analysis
+├── CONSOLIDATED.md              ← Main unified documentation
+├── ADR_CONSOLIDATED.md          ← All ADRs reference
+├── INDEX.md                     ← This index
+├── ARCHITECTURE.md              ← System architecture
+├── API.md                       ← API reference
+├── CONTRIBUTING.md              ← Contribution guidelines
+├── IMPLEMENTATION_STATUS.md     ← Implementation status
+├── ROADMAP_REFACTOR_ARCHIVE.md  ← Archived roadmap
 │
-├── adr/                        ← Architecture Decision Records
+├── archive/                     ← Archived documentation
+│   ├── obsolete/                ← Obsolete files
+│   ├── session-logs/            ← Session logs
+│   └── wiki/                    ← Wiki archives
+│
+├── adr/                         ← Architecture Decision Records
+│   ├── 001-rust-implementation.md
+│   ├── 002-consensus-algorithm.md
+│   ├── 003-ebpf-for-security.md
+│   ├── 004-rocksdb-storage.md
+│   ├── 005-libp2p-networking.md
+│   ├── 006-observability-stack.md
 │   └── README.md
 │
-├── eBPF/                       ← eBPF programs documentation
+├── eBPF/                        ← eBPF documentation
 │   ├── ady-framework-architecture.md
-│   ├── ANALISIS_PROFUNDO_SISTEMA.md
 │   ├── hot-reload-architecture.md
-│   ├── ringbuf-migration.md
-│   └── complete-refactoring-plan.md
+│   └── ringbuf-migration.md
 │
-├── consensus/                  ← Consensus documentation
-│   └── README.md               ← To be created
+├── consensus/                   ← Consensus documentation
+│   └── README.md
 │
-├── security/                   ← Security documentation
-│   └── OPERATIONS.md           ← To be created
+├── security/                    ← Security documentation
+│   ├── OPERATIONS.md
+│   └── README.md
 │
-└── monitoring/                 ← Monitoring documentation
-    ├── DEPLOYMENT.md           ← Deployment guide
-    └── LOG_COLLECTION_ANALYSIS.md
+└── monitoring/                  ← Monitoring documentation
+    ├── DEPLOYMENT.md
+    └── README.md
 ```
 
 ---
@@ -110,10 +121,11 @@ docs/
 ## 🔗 Related Documentation
 
 - **[Main README](../README.md)** - Start here
-- **[Architecture](docs/ARCHITECTURE.md)** - System design
-- **[API Reference](docs/API.md)** - HTTP/WebSocket endpoints
-- **[Deployment](docs/monitoring/DEPLOYMENT.md)** - Installation guide
-- **[Contributing](docs/CONTRIBUTING.md)** - How to contribute
+- **[Consolidated Guide](CONSOLIDATED.md)** - Unified documentation
+- **[Architecture](ARCHITECTURE.md)** - System design
+- **[API Reference](API.md)** - HTTP/WebSocket endpoints
+- **[ADR Reference](ADR_CONSOLIDATED.md)** - Architecture decisions
+- **[Implementation Status](IMPLEMENTATION_STATUS.md)** - Current status
 
 ---
 
