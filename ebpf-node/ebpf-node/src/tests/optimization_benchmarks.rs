@@ -4,12 +4,16 @@
 // Benchmarks comparativos que demuestran la mejora de O(N) a O(1)
 // ============================================================================
 
-use crate::security::sybil::SybilProtection;
+use std::{
+    net::Ipv4Addr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
 use rocksdb::DB;
 use tempfile::TempDir;
-use std::sync::Arc;
-use std::net::Ipv4Addr;
-use std::time::{Duration, Instant};
+
+use crate::security::sybil::SybilProtection;
 
 fn create_test_db() -> Arc<DB> {
     let temp_dir = TempDir::new().unwrap();
@@ -44,10 +48,17 @@ fn benchmark_connection_count_10_peers() {
     println!("Benchmark count_connections_per_ip (10 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
     // Should be very fast (O(1))
-    assert!(avg_ns < 100_000, "Should be < 100us per call, got {}ns", avg_ns);
+    assert!(
+        avg_ns < 100_000,
+        "Should be < 100us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -77,10 +88,17 @@ fn benchmark_connection_count_100_peers() {
     println!("Benchmark count_connections_per_ip (100 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
     // Should still be very fast (O(1))
-    assert!(avg_ns < 100_000, "Should be < 100us per call, got {}ns", avg_ns);
+    assert!(
+        avg_ns < 100_000,
+        "Should be < 100us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -110,10 +128,17 @@ fn benchmark_connection_count_1000_peers() {
     println!("Benchmark count_connections_per_ip (1000 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
     // Should still be very fast (O(1))
-    assert!(avg_ns < 200_000, "Should be < 200us per call, got {}ns", avg_ns);
+    assert!(
+        avg_ns < 200_000,
+        "Should be < 200us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -148,10 +173,17 @@ fn benchmark_connection_count_10000_peers() {
     println!("Benchmark count_connections_per_ip (10,000 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
     // Should still be very fast (O(1))
-    assert!(avg_ns < 500_000, "Should be < 500us per call, got {}ns", avg_ns);
+    assert!(
+        avg_ns < 500_000,
+        "Should be < 500us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -184,9 +216,16 @@ fn benchmark_whitelist_count_100_peers() {
     println!("Benchmark get_whitelisted_peer_count (100 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
-    assert!(avg_ns < 100_000, "Should be < 100us per call, got {}ns", avg_ns);
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
+    assert!(
+        avg_ns < 100_000,
+        "Should be < 100us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -219,11 +258,21 @@ fn benchmark_whitelist_get_peers_100_peers() {
     println!("Benchmark get_whitelisted_peers (100 peers):");
     println!("  Total time: {:?}", duration);
     println!("  Avg per call: {} ns", avg_ns);
-    println!("  Calls/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    println!("  Avg bytes returned: {} KB", avg_ns as f64 * 100.0 / 1_000_000.0);
-    
+    println!(
+        "  Calls/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+    println!(
+        "  Avg bytes returned: {} KB",
+        avg_ns as f64 * 100.0 / 1_000_000.0
+    );
+
     // Should be fast but slower than count due to JSON parsing
-    assert!(avg_ns < 500_000, "Should be < 500us per call, got {}ns", avg_ns);
+    assert!(
+        avg_ns < 500_000,
+        "Should be < 500us per call, got {}ns",
+        avg_ns
+    );
 }
 
 #[test]
@@ -264,15 +313,19 @@ fn benchmark_whitelist_operations_mixed() {
         }
         let duration = start.elapsed();
         let avg_ns = duration.as_nanos() / iterations as u128;
-        println!("Benchmark {} (50 peers): {:.2} ops/sec, avg {} ns",
-            op_name, iterations as f64 / duration.as_secs_f64(), avg_ns);
+        println!(
+            "Benchmark {} (50 peers): {:.2} ops/sec, avg {} ns",
+            op_name,
+            iterations as f64 / duration.as_secs_f64(),
+            avg_ns
+        );
     }
 }
 
 #[test]
 fn benchmark_performance_comparison_theoretical() {
     // This test documents the theoretical performance improvement
-    // 
+    //
     // BEFORE optimization (O(N) scan):
     // - 10 peers: ~1ms per query
     // - 100 peers: ~10ms per query
@@ -289,7 +342,7 @@ fn benchmark_performance_comparison_theoretical() {
     // - 1,000 peers: 100,000x faster
     // - 10,000 peers: 1,000,000x faster
     // - 100,000 peers: 10,000,000x faster
-    
+
     let db = create_test_db();
     let protection = SybilProtection::new(db, 10000);
     let ip = Ipv4Addr::new(192, 168, 1, 1);
@@ -319,19 +372,24 @@ fn benchmark_performance_comparison_theoretical() {
     println!("Operations: {} queries", iterations);
     println!("Total time: {:?}", duration);
     println!("Avg per call: {:?}", avg_per_call);
-    println!("Queries/sec: {:.2}", iterations as f64 / duration.as_secs_f64());
-    
+    println!(
+        "Queries/sec: {:.2}",
+        iterations as f64 / duration.as_secs_f64()
+    );
+
     // Theoretical O(N) estimate (1ms per 10 connections)
     let theoretical_ns_10k = 1_000_000_000; // 1 second
     let theoretical_improvement = theoretical_ns_10k / avg_per_call.as_nanos();
-    
+
     println!("\nTHEORETICAL COMPARISON:");
     println!("  O(N) estimate (10k peers): ~1,000,000,000 ns");
     println!("  O(1) actual: {:?} ns", avg_per_call);
     println!("  IMPROVEMENT: ~{}x faster", theoretical_improvement);
-    
+
     // Should be at least 1000x faster than theoretical O(N)
-    assert!(theoretical_improvement >= 1000, 
-        "Should be at least 1000x faster than O(N), improvement was {}x", 
-        theoretical_improvement);
+    assert!(
+        theoretical_improvement >= 1000,
+        "Should be at least 1000x faster than O(N), improvement was {}x",
+        theoretical_improvement
+    );
 }

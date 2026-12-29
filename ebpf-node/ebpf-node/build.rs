@@ -7,10 +7,7 @@ fn main() {
         // The loader expects a file named "ebpf-node" in OUT_DIR
         let out_dir = std::env::var("OUT_DIR").unwrap();
         std::fs::create_dir_all(&out_dir).ok();
-        std::fs::write(
-            std::path::Path::new(&out_dir).join("ebpf-node"),
-            vec![]
-        ).ok();
+        std::fs::write(std::path::Path::new(&out_dir).join("ebpf-node"), vec![]).ok();
         return;
     }
 
@@ -28,9 +25,6 @@ fn main() {
         // Create placeholder files to prevent linking errors
         let out_dir = std::env::var("OUT_DIR").unwrap();
         std::fs::create_dir_all(&out_dir).ok();
-        std::fs::write(
-            std::path::Path::new(&out_dir).join("ebpf-node"),
-            vec![]
-        ).ok();
+        std::fs::write(std::path::Path::new(&out_dir).join("ebpf-node"), vec![]).ok();
     }
 }

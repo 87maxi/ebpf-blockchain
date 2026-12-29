@@ -1,9 +1,7 @@
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{fs, path::PathBuf, sync::Arc};
 
-use rocksdb::{Options, DB, Direction, IteratorMode};
-use tracing::{info, warn, error, debug};
+use rocksdb::{Direction, IteratorMode, Options, DB};
+use tracing::{debug, error, info, warn};
 
 use crate::config::cli::hostname_from_path;
 
@@ -12,7 +10,7 @@ use crate::config::cli::hostname_from_path;
 // =============================================================================
 
 /// Get the persistent data directory for the node
-/// 
+///
 /// # Phase 5 Implementation
 /// - Removes dependency on /etc/hostname (non-portable)
 /// - Uses configurable data_dir from NodeConfig instead of hardcoded paths
@@ -27,7 +25,7 @@ pub fn get_data_dir(config: &crate::config::node::NodeConfig) -> PathBuf {
 }
 
 /// Get hostname safely with multiple fallback sources
-/// 
+///
 /// # Phase 5 Implementation
 /// - Tries multiple environment variables first (/etc/hostname doesn't exist everywhere)
 /// - Falls back to random ID for containers/Docker
@@ -48,7 +46,7 @@ pub fn get_hostname_safe() -> String {
 }
 
 /// Create data directory structure with proper permissions
-/// 
+///
 /// # Phase 5 Implementation
 /// - No symlinks in privileged system paths
 /// - No dependency on /root or /var/lib
@@ -65,7 +63,7 @@ pub fn setup_data_dir(path: &PathBuf) -> anyhow::Result<()> {
 // =============================================================================
 
 /// Initialize the RocksDB database with fail-fast error handling
-/// 
+///
 /// # Phase 4/5 Implementation
 /// - Removes rsync dependency for recovery
 /// - Uses RocksDB's built-in recovery
@@ -108,7 +106,7 @@ pub fn init_db(config: &crate::config::node::NodeConfig) -> anyhow::Result<Arc<D
             error!("  2. Ensure no other process is using the database");
             error!("  3. Check system logs for disk errors");
             error!("  4. Remove the database directory to start fresh (use with caution)");
-            
+
             // Attempt recovery by reopening with default options
             // RocksDB will attempt automatic recovery
             DB::open(&Options::default(), &db_path)
@@ -123,12 +121,12 @@ pub fn init_db(config: &crate::config::node::NodeConfig) -> anyhow::Result<Arc<D
 // =============================================================================
 
 /// Count items with a given prefix using Prefix Seek (O(K) instead of O(N))
-/// 
+///
 /// # Phase 4 Implementation
 /// - Uses rocksdb::IteratorMode::From with Direction::Forward
 /// - Breaks on first non-matching key (prefix guarantee)
 /// - Orders of magnitude faster than full scan for large datasets
-/// 
+///
 /// # Example
 /// ```rust,ignore
 /// // Count votes for transaction tx123
@@ -136,7 +134,7 @@ pub fn init_db(config: &crate::config::node::NodeConfig) -> anyhow::Result<Arc<D
 /// ```
 pub fn prefix_count(db: &DB, prefix: &str) -> Result<usize, Box<dyn std::error::Error>> {
     let mode = IteratorMode::From(prefix.as_bytes(), Direction::Forward);
-    
+
     let mut count = 0;
     for item in db.iterator(mode) {
         if let Ok((key, _value)) = item {
@@ -150,12 +148,12 @@ pub fn prefix_count(db: &DB, prefix: &str) -> Result<usize, Box<dyn std::error::
             }
         }
     }
-    
+
     Ok(count)
 }
 
 /// Iterate over items with a given prefix (for quorum verification)
-/// 
+///
 /// # Phase 4 Implementation
 /// - Efficient prefix iteration without full DB scan
 /// - Suitable for quorum checks, vote counting, etc.
@@ -164,7 +162,7 @@ pub fn prefix_iter(
     prefix: &str,
 ) -> Result<Vec<(String, Vec<u8>)>, Box<dyn std::error::Error>> {
     let mode = IteratorMode::From(prefix.as_bytes(), Direction::Forward);
-    
+
     let mut items = Vec::new();
     for item in db.iterator(mode) {
         if let Ok((key, value)) = item {
@@ -177,18 +175,18 @@ pub fn prefix_iter(
             }
         }
     }
-    
+
     Ok(items)
 }
 
 /// Check if any item exists with a given prefix (fast existence check)
-/// 
+///
 /// # Phase 4 Implementation
 /// - Returns immediately on first match
 /// - Much faster than full scan for large datasets
 pub fn prefix_exists(db: &DB, prefix: &str) -> Result<bool, Box<dyn std::error::Error>> {
     let mode = IteratorMode::From(prefix.as_bytes(), Direction::Forward);
-    
+
     for item in db.iterator(mode) {
         if let Ok((key, _value)) = item {
             if let Ok(key_str) = std::str::from_utf8(&key) {
@@ -200,6 +198,6 @@ pub fn prefix_exists(db: &DB, prefix: &str) -> Result<bool, Box<dyn std::error::
             }
         }
     }
-    
+
     Ok(false)
 }

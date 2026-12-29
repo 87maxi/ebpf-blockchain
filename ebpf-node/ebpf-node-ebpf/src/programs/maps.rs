@@ -1,10 +1,9 @@
 //! Shared eBPF maps definitions
 
 use aya_ebpf::{
-    maps::{HashMap},
-    maps::lpm_trie::LpmTrie,
+    macros::map,
+    maps::{lpm_trie::LpmTrie, HashMap},
 };
-use aya_ebpf::macros::map;
 
 /// Whitelist of trusted IPs using longest prefix match.
 /// Packets from IPs NOT in this whitelist will be dropped.

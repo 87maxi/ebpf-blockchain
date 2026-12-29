@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn test_metrics_snapshot() {
         let metrics = NodeMetrics::new();
-        
+
         metrics.record_block_proposed();
         metrics.record_block_proposed();
         metrics.record_transactions(5);
@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn test_metrics_concurrent_access() {
         let metrics = NodeMetrics::new();
-        
+
         let handles: Vec<_> = (0..10)
             .map(|_| {
                 std::thread::spawn(move || {

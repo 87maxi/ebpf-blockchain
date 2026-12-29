@@ -1,9 +1,9 @@
 use lazy_static::lazy_static;
 use prometheus::{
-    Encoder, Gauge, GaugeVec, Histogram, HistogramVec, IntCounter, IntCounterVec, IntGauge, IntGaugeVec, TextEncoder,
-    register_int_counter, register_int_counter_vec, register_int_gauge,
-    register_int_gauge_vec, register_gauge, register_gauge_vec,
-    register_histogram, register_histogram_vec,
+    register_gauge, register_gauge_vec, register_histogram, register_histogram_vec,
+    register_int_counter, register_int_counter_vec, register_int_gauge, register_int_gauge_vec,
+    Encoder, Gauge, GaugeVec, Histogram, HistogramVec, IntCounter, IntCounterVec, IntGauge,
+    IntGaugeVec, TextEncoder,
 };
 
 lazy_static! {
@@ -434,7 +434,7 @@ pub fn initialize_metrics() {
     PEERS_SAVED.inc_by(0);
     TRANSACTIONS_REPLAY_REJECTED.inc_by(0);
     SYBIL_ATTEMPTS_DETECTED.inc_by(0);
-    
+
     // Initialize new network metrics
     MESSAGES_SENT.inc_by(0);
     MESSAGES_SENT_BY_TYPE.with_label_values(&["tx"]).inc_by(0);
@@ -443,71 +443,93 @@ pub fn initialize_metrics() {
     NETWORK_LATENCY.with_label_values(&["average"]).set(0);
     BANDWIDTH_SENT.inc_by(0);
     BANDWIDTH_RECEIVED.inc_by(0);
-    
+
     // Initialize new consensus metrics
     BLOCKS_PROPOSED.inc_by(0);
     CONSENSUS_ROUNDS.inc_by(0);
     CONSENSUS_DURATION.set(0);
     VALIDATOR_COUNT.set(0);
     SLASHING_EVENTS.inc_by(0);
-    
+
     // Initialize new transaction metrics
     TRANSACTIONS_PROCESSED.inc_by(0);
-    TRANSACTIONS_BY_TYPE.with_label_values(&["transfer"]).inc_by(0);
+    TRANSACTIONS_BY_TYPE
+        .with_label_values(&["transfer"])
+        .inc_by(0);
     TRANSACTIONS_BY_TYPE.with_label_values(&["vote"]).inc_by(0);
     TRANSACTION_QUEUE_SIZE.set(0);
     TRANSACTION_FAILURES.inc_by(0);
-    
+
     // Initialize new eBPF metrics
     XDP_PACKETS_PROCESSED.set(0);
     XDP_PACKETS_DROPPED.set(0);
     XDP_BLACKLIST_SIZE.set(0);
     XDP_WHITELIST_SIZE.set(0);
     EBPF_ERRORS.inc_by(0);
-    
+
     // Initialize system metrics
     MEMORY_USAGE_BYTES.set(0);
     UPTIME_SECONDS.set(0);
     THREAD_COUNT.set(0);
-    
+
     // Initialize TAREA 3.5: New metrics
     KPROBE_HIT_COUNT.with_label_values(&["default"]).inc_by(0);
     HOT_RELOAD_SUCCESS_TOTAL.inc_by(0);
     HOT_RELOAD_FAILURE_TOTAL.inc_by(0);
-    SWARM_DIAL_ERRORS_TOTAL.with_label_values(&["timeout"]).inc_by(0);
+    SWARM_DIAL_ERRORS_TOTAL
+        .with_label_values(&["timeout"])
+        .inc_by(0);
     ROCKSDB_WRITE_RATE_BYTES_TOTAL.inc_by(0);
     ROCKSDB_DB_SIZE_BYTES.set(0.0);
-    API_REQUESTS_TOTAL.with_label_values(&["/health", "GET"]).inc_by(0);
+    API_REQUESTS_TOTAL
+        .with_label_values(&["/health", "GET"])
+        .inc_by(0);
     RINGBUF_BUFFER_UTILIZATION.set(0.0);
-    
+
     // =============================================================================
     // SECURITY METRICS - Threat Detection (Fase A)
     // =============================================================================
-    SECURITY_THREAT_SCORE.with_label_values(&["default"]).set(0.0);
+    SECURITY_THREAT_SCORE
+        .with_label_values(&["default"])
+        .set(0.0);
     BLACKLIST_SIZE.with_label_values(&["default"]).set(0.0);
-    VOTE_VALIDATION_FAILURES.with_label_values(&["invalid_signature"]).inc_by(0);
-    VOTE_VALIDATION_FAILURES.with_label_values(&["duplicate"]).inc_by(0);
+    VOTE_VALIDATION_FAILURES
+        .with_label_values(&["invalid_signature"])
+        .inc_by(0);
+    VOTE_VALIDATION_FAILURES
+        .with_label_values(&["duplicate"])
+        .inc_by(0);
     DOUBLE_VOTE_ATTEMPTS.inc_by(0);
-    
+
     // =============================================================================
     // CONSENSUS INTEGRITY METRICS (Fase A)
     // =============================================================================
     FORK_EVENTS.inc_by(0);
     FINALITY_CHECKPOINTS.inc_by(0);
     VALIDATOR_UPTIME.with_label_values(&["default"]).set(1.0);
-    CONSENSUS_LATENCY_MS.with_label_values(&["default", "proposal"]).observe(0.0);
-    CONSENSUS_LATENCY_MS.with_label_values(&["default", "vote"]).observe(0.0);
-    CONSENSUS_LATENCY_MS.with_label_values(&["default", "finality"]).observe(0.0);
-    
+    CONSENSUS_LATENCY_MS
+        .with_label_values(&["default", "proposal"])
+        .observe(0.0);
+    CONSENSUS_LATENCY_MS
+        .with_label_values(&["default", "vote"])
+        .observe(0.0);
+    CONSENSUS_LATENCY_MS
+        .with_label_values(&["default", "finality"])
+        .observe(0.0);
+
     // =============================================================================
     // NETWORK ATTACK SURFACE METRICS (Fase A)
     // =============================================================================
-    SUSPICIOUS_CONNECTIONS.with_label_values(&["unknown"]).inc_by(0);
+    SUSPICIOUS_CONNECTIONS
+        .with_label_values(&["unknown"])
+        .inc_by(0);
     PEER_SCORE.with_label_values(&["default"]).set(0.0);
     BANDWIDTH_ABUSE.with_label_values(&["inbound"]).inc_by(0);
     BANDWIDTH_ABUSE.with_label_values(&["outbound"]).inc_by(0);
-    MESSAGE_VALIDATION_FAILURES.with_label_values(&["unknown"]).inc_by(0);
-    
+    MESSAGE_VALIDATION_FAILURES
+        .with_label_values(&["unknown"])
+        .inc_by(0);
+
     // =============================================================================
     // P2-2: ECLIPSE ATTACK DETECTION METRICS
     // =============================================================================

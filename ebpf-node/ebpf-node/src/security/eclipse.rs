@@ -1,5 +1,4 @@
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use libp2p::PeerId;
 use rocksdb::DB;
@@ -53,17 +52,18 @@ impl EclipseProtection {
     }
 
     /// Calculate the eclipse risk score (0-100)
-    /// 
+    ///
     /// Score factors:
     /// - Low peer count increases risk
     /// - Low IP diversity (all peers from same /24) increases risk
     /// - Single prefix dominance increases risk
-    /// 
+    ///
     /// Returns: (risk_score, unique_prefixes, total_peers)
     pub fn calculate_risk_score(&self) -> (f64, u32, u32) {
         let mut prefixes = HashSet::new();
         let mut total_peers: u32 = 0;
-        let mut prefix_counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        let mut prefix_counts: std::collections::HashMap<String, u32> =
+            std::collections::HashMap::new();
 
         let iter = self.db.iterator(rocksdb::IteratorMode::Start);
         for item in iter {
@@ -99,7 +99,11 @@ impl EclipseProtection {
 
         // Factor 3: Single prefix dominance (0-30 points)
         if total_peers > 0 {
-            let max_dominance = prefix_counts.values().cloned().reduce(|a, b| a.max(b)).unwrap_or(0);
+            let max_dominance = prefix_counts
+                .values()
+                .cloned()
+                .reduce(|a, b| a.max(b))
+                .unwrap_or(0);
             let dominance_ratio = max_dominance as f64 / total_peers as f64;
             if dominance_ratio > 0.8 {
                 risk_score += 30.0 * ((dominance_ratio - 0.8) / 0.2);

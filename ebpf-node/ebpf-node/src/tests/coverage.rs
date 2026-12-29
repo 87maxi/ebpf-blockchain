@@ -18,13 +18,10 @@ pub struct CoverageConfig {
 impl Default for CoverageConfig {
     fn default() -> Self {
         Self {
-            target: 80.0, // 80% target
-            minimum: 70.0, // Minimum for CI pass
+            target: 80.0,            // 80% target
+            minimum: 70.0,           // Minimum for CI pass
             include_modules: vec![], // Include all
-            exclude_modules: vec![
-                "tests".to_string(),
-                "benchmarks".to_string(),
-            ],
+            exclude_modules: vec!["tests".to_string(), "benchmarks".to_string()],
         }
     }
 }
@@ -83,28 +80,28 @@ impl CoverageStats {
 /// Generar reporte de coverage
 pub fn generate_coverage_report(stats: &CoverageStats, config: &CoverageConfig) -> String {
     let mut report = String::new();
-    
+
     report.push_str("========================================\n");
     report.push_str("COVERAGE REPORT\n");
     report.push_str("========================================\n\n");
-    
+
     report.push_str(&stats.report());
     report.push_str("\n");
-    
+
     if stats.passes(config) {
         report.push_str("✅ Coverage PASSED (minimum: {:.1}%)\n", config.minimum);
     } else {
         report.push_str("❌ Coverage FAILED (minimum: {:.1}%)\n", config.minimum);
     }
-    
+
     if stats.reaches_target(config) {
         report.push_str("✅ Target REACHED (target: {:.1}%)\n", config.target);
     } else {
         report.push_str("⚠️ Target NOT reached (target: {:.1}%)\n", config.target);
     }
-    
+
     report.push_str("\n========================================\n");
-    
+
     report
 }
 

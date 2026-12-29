@@ -1,51 +1,60 @@
+mod api;
 mod config;
 mod db;
 mod ebpf;
-mod api;
+mod metrics;
 mod p2p;
 mod security;
-mod metrics;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use config::cli::{Opt, load_saved_peers, save_peers, get_bootstrap_peers_from_env, get_ip_from_multiaddr};
-use config::{NodeConfig, Block, Transaction, METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE};
-use config::context::NodeContext;
-use config::services::{NodeIdentity, BlockStorage, SecurityServices, ConsensusCoordinator, NodeMetrics};
 use clap::Parser;
-use db::rocksdb::init_db;
-use db::backup::schedule_backups;
-use ebpf::loader::{load_binary, load};
-use ebpf::programs::attach_all;
-use ebpf::hot_reload::EbpfHotReloadManager;
-use metrics::prometheus::{initialize_metrics, PEERS_CONNECTED, PEERS_IDENTIFIED, PEERS_SAVED, BLOCKS_PROPOSED, KPROBE_HIT_COUNT, HOT_RELOAD_SUCCESS_TOTAL, HOT_RELOAD_FAILURE_TOTAL, SWARM_DIAL_ERRORS_TOTAL, ROCKSDB_WRITE_RATE_BYTES_TOTAL, ROCKSDB_DB_SIZE_BYTES, API_REQUEST_DURATION, API_REQUESTS_TOTAL, RINGBUF_BUFFER_UTILIZATION};
-use p2p::behaviour::MyBehaviour;
-use p2p::swarm::{create_swarm, create_gossipsub, setup_listening_and_subscription};
+use config::{
+    cli::{get_bootstrap_peers_from_env, get_ip_from_multiaddr, load_saved_peers, save_peers, Opt},
+    context::NodeContext,
+    services::{BlockStorage, ConsensusCoordinator, NodeIdentity, NodeMetrics, SecurityServices},
+    Block, NodeConfig, Transaction, METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE,
+};
+use db::{backup::schedule_backups, rocksdb::init_db};
+use ebpf::{
+    hot_reload::EbpfHotReloadManager,
+    loader::{load, load_binary},
+    programs::attach_all,
+};
+use metrics::prometheus::{
+    initialize_metrics, API_REQUESTS_TOTAL, API_REQUEST_DURATION, BLOCKS_PROPOSED,
+    HOT_RELOAD_FAILURE_TOTAL, HOT_RELOAD_SUCCESS_TOTAL, KPROBE_HIT_COUNT, PEERS_CONNECTED,
+    PEERS_IDENTIFIED, PEERS_SAVED, RINGBUF_BUFFER_UTILIZATION, ROCKSDB_DB_SIZE_BYTES,
+    ROCKSDB_WRITE_RATE_BYTES_TOTAL, SWARM_DIAL_ERRORS_TOTAL,
+};
+use p2p::{
+    behaviour::MyBehaviour,
+    swarm::{create_gossipsub, create_swarm, setup_listening_and_subscription},
+};
 use tokio::sync::{broadcast, mpsc};
-use tracing::{info, warn, debug, error};
+use tracing::{debug, error, info, warn};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Parse CLI arguments
     let opt = Opt::parse();
-    
+
     // Setup structured logging
     setup_structured_logging();
-    
+
     info!(event = "node_startup", iface = %opt.iface, "eBPF Node starting...");
-    
+
     // Initialize metrics
     initialize_metrics();
-    
+
     // Verify metrics registration
     info!("Verifying metrics registration...");
     let test_gauge = metrics::prometheus::LATENCY_BUCKETS.with_label_values(&["0"]);
     test_gauge.set(1);
     info!("Metrics registration verified");
-    
+
     // Set memory limit for eBPF
     let rlim = libc::rlimit {
         rlim_cur: libc::RLIM_INFINITY,
@@ -107,7 +116,11 @@ async fn main() -> anyhow::Result<()> {
                 keypair
             }
         } else {
-            info!("Invalid key file size (expected {}, got {})", ED25519_PRIVATE_KEY_SIZE, bytes.len());
+            info!(
+                "Invalid key file size (expected {}, got {})",
+                ED25519_PRIVATE_KEY_SIZE,
+                bytes.len()
+            );
             keypair
         }
     } else {
@@ -127,36 +140,37 @@ async fn main() -> anyhow::Result<()> {
     let peer_store = PeerStore::new(db.clone());
     let replay_protection = ReplayProtection::new(db.clone());
     let sybil_protection = SybilProtection::new(db.clone(), 3); // Max 3 connections per IP
-    // P2-2: Eclipse attack detection
+                                                                // P2-2: Eclipse attack detection
     let eclipse_protection = EclipseProtection::new(db.clone());
-    
+
     // Create gossipsub behaviour
     let gossipsub = create_gossipsub(keypair.clone().into())?;
-    
+
     // Create swarm
     let mut swarm = create_swarm(keypair.clone().into(), gossipsub)?;
-    
+
     // Setup listening addresses
     let mut listen_addrs = vec![
         "/ip4/0.0.0.0/tcp/0".parse().unwrap(),
         "/ip4/0.0.0.0/udp/0/quic-v1".parse().unwrap(),
     ];
-    
+
     if !opt.listen_addresses.is_empty() {
         listen_addrs = opt.listen_addresses;
     }
-    
+
     let topic = setup_listening_and_subscription(&mut swarm, listen_addrs)?;
     info!("Local Peer ID: {}", swarm.local_peer_id());
     let _ = std::fs::write("/tmp/peer_id.txt", swarm.local_peer_id().to_string());
-    
+
     // =============================================================================
     // CHANGE 5: Initialize Genesis Block if database is empty
     // =============================================================================
     // Moved after swarm creation to have access to local_peer_id for genesis proposer
     {
         let local_peer_id_for_genesis = swarm.local_peer_id().to_string();
-        let latest_height: Option<u64> = db.get(b"latest_height".as_ref())
+        let latest_height: Option<u64> = db
+            .get(b"latest_height".as_ref())
             .ok()
             .flatten()
             .and_then(|v| bincode::deserialize(&v).ok());
@@ -191,16 +205,16 @@ async fn main() -> anyhow::Result<()> {
                 .map_err(|e| anyhow::anyhow!("Genesis: Failed to serialize block: {}", e))?;
             db.put(genesis_key.as_bytes(), &genesis_serialized)
                 .map_err(|e| anyhow::anyhow!("Genesis: Failed to put genesis block: {}", e))?;
-            
+
             let latest_height_serialized = bincode::serialize(&0u64)
                 .map_err(|e| anyhow::anyhow!("Genesis: Failed to serialize height: {}", e))?;
             db.put(b"latest_height".as_ref(), &latest_height_serialized)
                 .map_err(|e| anyhow::anyhow!("Genesis: Failed to put latest height: {}", e))?;
-            
+
             info!("Genesis block initialized: hash={}", genesis_hash);
         }
     }
-    
+
     // =============================================================================
     // TAREA 4.7: Initialize whitelist with local peer_id as trusted peer
     // =============================================================================
@@ -219,7 +233,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
-    
+
     // Load bootstrap peers
     let mut bootstrap_peers = opt.bootstrap_peers.clone();
     let env_peers = get_bootstrap_peers_from_env();
@@ -228,11 +242,12 @@ async fn main() -> anyhow::Result<()> {
             bootstrap_peers.push(peer.clone());
         }
     }
-    
+
     // =============================================================================
     // CHANGE 7: Populate Whitelist with Bootstrap Peer IDs
     // =============================================================================
-    let bootstrap_peer_ids: Vec<String> = bootstrap_peers.iter()
+    let bootstrap_peer_ids: Vec<String> = bootstrap_peers
+        .iter()
         .filter_map(|addr| {
             for protocol in addr.iter() {
                 if let libp2p::multiaddr::Protocol::P2p(peer_id) = protocol {
@@ -242,24 +257,27 @@ async fn main() -> anyhow::Result<()> {
             None
         })
         .collect();
-    
+
     if !bootstrap_peer_ids.is_empty() {
         if let Err(e) = sybil_protection.init_whitelist(bootstrap_peer_ids.clone()) {
             warn!("Failed to initialize whitelist: {}", e);
         } else {
-            info!("Whitelist initialized with {} bootstrap peers", bootstrap_peer_ids.len());
+            info!(
+                "Whitelist initialized with {} bootstrap peers",
+                bootstrap_peer_ids.len()
+            );
         }
     }
-    
+
     // Load saved peers
     let saved_peers = peer_store.all_peers();
     info!("Loaded {} saved peers from peer store", saved_peers.len());
-    
+
     // Try to reconnect to saved peers
     for (peer_id, addr) in &saved_peers {
         info!("Trying to reconnect to saved peer {} at {}", peer_id, addr);
     }
-    
+
     // =============================================================================
     // CHANGE 6: Kademlia Bootstrap - Populate Routing Table with Bootstrap Peers
     // =============================================================================
@@ -272,18 +290,27 @@ async fn main() -> anyhow::Result<()> {
                 None
             }
         }) {
-            swarm.behaviour_mut().kademlia.add_address(&peer_id, addr.clone());
+            swarm
+                .behaviour_mut()
+                .kademlia
+                .add_address(&peer_id, addr.clone());
         }
     }
-    info!("Kademlia routing table populated with {} bootstrap peers", bootstrap_peers.len());
-    
+    info!(
+        "Kademlia routing table populated with {} bootstrap peers",
+        bootstrap_peers.len()
+    );
+
     // Bootstrap with retry logic
     let connection_retries = opt.connection_retries;
     let retry_interval = Duration::from_secs(opt.retry_interval_secs);
-    
+
     for addr in &bootstrap_peers {
         for attempt in 1..=connection_retries {
-            info!("Dialing bootstrap peer: {} (attempt {}/{})", addr, attempt, connection_retries);
+            info!(
+                "Dialing bootstrap peer: {} (attempt {}/{})",
+                addr, attempt, connection_retries
+            );
             match swarm.dial(addr.clone()) {
                 Ok(_) => {
                     info!("Successfully initiated dial to {}", addr);
@@ -300,11 +327,14 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
-    
+
     // Try to reconnect to saved peers with retry
     for (peer_id, addr) in &saved_peers {
         for attempt in 1..=3 {
-            info!("Reconnecting to saved peer {} at {} (attempt {}/3)", peer_id, addr, attempt);
+            info!(
+                "Reconnecting to saved peer {} at {} (attempt {}/3)",
+                peer_id, addr, attempt
+            );
             if swarm.dial(addr.clone()).is_ok() {
                 info!("Successfully initiated reconnect to {}", peer_id);
                 break;
@@ -314,20 +344,22 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
-    
+
     // =============================================================================
     // FASE 3: Create NodeContext with specialized services
     // This replaces the monolithic NodeState with composed services
     // =============================================================================
-    
+
     // Setup ports from environment
     let metrics_port = config::get_port_from_env("METRICS_PORT", config::DEFAULT_METRICS_PORT);
     let rpc_port = config::get_port_from_env("RPC_PORT", config::DEFAULT_RPC_PORT);
     let ws_port = config::get_port_from_env("WS_PORT", config::DEFAULT_WS_PORT);
     let network_p2p_port = config::get_port_from_env("NETWORK_P2P_PORT", config::DEFAULT_P2P_PORT);
 
-    info!("Port configuration - Metrics: {}, RPC: {}, WS: {}, P2P: {}",
-        metrics_port, rpc_port, ws_port, network_p2p_port);
+    info!(
+        "Port configuration - Metrics: {}, RPC: {}, WS: {}, P2P: {}",
+        metrics_port, rpc_port, ws_port, network_p2p_port
+    );
 
     // Create NodeContext with specialized services
     // This follows the service-oriented architecture:
@@ -343,7 +375,7 @@ async fn main() -> anyhow::Result<()> {
         rpc_port,
         ws_port,
     );
-    
+
     let node_state = NodeContext::new(
         db.clone(),
         config,
@@ -353,10 +385,10 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let node_state_arc = Arc::new(node_state);
-    
+
     // Setup HTTP API
     let app = api::router::create_router(node_state_arc.clone(), tx_rpc, tx_ws);
-    
+
     // Spawn Prometheus metrics server (port 9090)
     let metrics_port_clone = metrics_port;
     let metrics_state = node_state_arc.clone();
@@ -364,16 +396,28 @@ async fn main() -> anyhow::Result<()> {
         let bind_addr = format!("0.0.0.0:{}", metrics_port_clone);
         if let Ok(listener) = tokio::net::TcpListener::bind(&bind_addr).await {
             info!("Prometheus metrics server listening on {}", bind_addr);
-            if let Err(e) = axum::serve(listener, api::router::create_metrics_router(metrics_state)).await {
+            if let Err(e) =
+                axum::serve(listener, api::router::create_metrics_router(metrics_state)).await
+            {
                 error!("Prometheus metrics server error: {}", e);
             }
         } else {
-            warn!("Failed to bind Prometheus metrics to {}. Trying fallback ports...", bind_addr);
+            warn!(
+                "Failed to bind Prometheus metrics to {}. Trying fallback ports...",
+                bind_addr
+            );
             for fallback_port in METRICS_FALLBACK_PORT_SEQUENCE {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
-                    info!("Prometheus metrics server listening on {} (fallback)", fallback_addr);
-                    let _ = axum::serve(listener, api::router::create_metrics_router(metrics_state.clone())).await;
+                    info!(
+                        "Prometheus metrics server listening on {} (fallback)",
+                        fallback_addr
+                    );
+                    let _ = axum::serve(
+                        listener,
+                        api::router::create_metrics_router(metrics_state.clone()),
+                    )
+                    .await;
                     break;
                 }
             }
@@ -385,12 +429,18 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(async move {
         let bind_addr = format!("0.0.0.0:{}", rpc_port_clone);
         if let Ok(listener) = tokio::net::TcpListener::bind(&bind_addr).await {
-            info!("REST API server listening on {} (health, api, rpc, ws)", bind_addr);
+            info!(
+                "REST API server listening on {} (health, api, rpc, ws)",
+                bind_addr
+            );
             if let Err(e) = axum::serve(listener, app).await {
                 error!("REST API server error: {}", e);
             }
         } else {
-            warn!("Failed to bind REST API to {}. Trying fallback ports...", bind_addr);
+            warn!(
+                "Failed to bind REST API to {}. Trying fallback ports...",
+                bind_addr
+            );
             for fallback_port in RPC_FALLBACK_PORT_SEQUENCE {
                 let fallback_addr = format!("0.0.0.0:{}", fallback_port);
                 if let Ok(listener) = tokio::net::TcpListener::bind(&fallback_addr).await {
@@ -401,22 +451,22 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     });
-    
+
     // Run P2P event loop
     p2p::event_loop::run(swarm, node_state_arc, rx_rpc, &mut ebpf).await?;
-    
+
     Ok(())
 }
 
 /// Initialize structured JSON logging for Loki integration
 fn setup_structured_logging() {
     use tracing_subscriber::prelude::*;
-    
+
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"))
         .add_directive("aya=warn".parse().unwrap())
         .add_directive("libp2p=info".parse().unwrap());
-    
+
     tracing_subscriber::fmt()
         .with_env_filter(env_filter)
         .with_target(false)

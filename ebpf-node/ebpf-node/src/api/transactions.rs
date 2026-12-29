@@ -1,10 +1,22 @@
-use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extract::Json as ExtractJson, extract::Path};
-use std::sync::Arc;
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
-use crate::config::{NodeState, Transaction, TransactionCreateResponse, TransactionGetResponse, tx_create_error, tx_get_error, format_iso_timestamp, get_current_timestamp};
-use crate::metrics::prometheus::{TRANSACTIONS_REPLAY_REJECTED, TRANSACTIONS_PROCESSED, TRANSACTIONS_BY_TYPE};
-use tracing::{warn, info};
+use axum::{
+    extract::{Json as ExtractJson, Path, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+use tracing::{info, warn};
+
+use crate::{
+    config::{
+        format_iso_timestamp, get_current_timestamp, tx_create_error, tx_get_error, NodeState,
+        Transaction, TransactionCreateResponse, TransactionGetResponse,
+    },
+    metrics::prometheus::{
+        TRANSACTIONS_BY_TYPE, TRANSACTIONS_PROCESSED, TRANSACTIONS_REPLAY_REJECTED,
+    },
+};
 
 /// POST /api/v1/transactions - Create transaction (replaces /rpc)
 pub async fn transactions_create_handler(
@@ -20,7 +32,7 @@ pub async fn transactions_create_handler(
             "MISSING_FIELDS",
         );
     }
-    
+
     // Check if transaction already processed
     if state.replay_protection.is_processed(&tx.id) {
         return tx_create_error(
@@ -30,7 +42,7 @@ pub async fn transactions_create_handler(
             "DUPLICATE_TX",
         );
     }
-    
+
     // Validate nonce
     let sender = "api-submitter".to_string(); // API submissions use a placeholder sender
     match state.replay_protection.validate_nonce(&sender, tx.nonce) {
@@ -53,13 +65,13 @@ pub async fn transactions_create_handler(
             );
         }
     }
-    
+
     // Send to gossip via channel
     let _ = state.tx_rpc.send(tx.clone()).await;
-    
+
     TRANSACTIONS_PROCESSED.inc();
     TRANSACTIONS_BY_TYPE.with_label_values(&["transfer"]).inc();
-    
+
     let response = TransactionCreateResponse {
         hash: format!("0x{:?}", tx.id),
         status: "pending".to_string(),
@@ -67,7 +79,7 @@ pub async fn transactions_create_handler(
         timestamp: format_iso_timestamp(tx.timestamp),
         nonce: tx.nonce,
     };
-    
+
     (StatusCode::CREATED, Json(response))
 }
 

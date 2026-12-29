@@ -1,22 +1,17 @@
 use std::time::Duration;
 
 use libp2p::{
-    gossipsub,
-    identify,
-    kad,
-    mdns,
-    noise,
-    request_response,
-    Swarm,
+    gossipsub, identify, kad, mdns, noise, request_response, tcp, yamux, Multiaddr, PeerId, Swarm,
     SwarmBuilder,
-    tcp,
-    yamux,
-    Multiaddr,
-    PeerId,
 };
 
-use crate::config::{SyncRequest, SyncResponse, KADEMLIA_PUBLICATION_INTERVAL_SECS, KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS, IDLE_CONNECTION_TIMEOUT_SECS};
-use crate::p2p::behaviour::MyBehaviour;
+use crate::{
+    config::{
+        SyncRequest, SyncResponse, IDLE_CONNECTION_TIMEOUT_SECS,
+        KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS, KADEMLIA_PUBLICATION_INTERVAL_SECS,
+    },
+    p2p::behaviour::MyBehaviour,
+};
 
 /// GossipSub topic with namespace for versioning and network isolation.
 /// Format: /<application>/<protocol>/<version>
@@ -43,7 +38,8 @@ pub fn create_gossipsub(
     let gossipsub = gossipsub::Behaviour::new(
         gossipsub::MessageAuthenticity::Signed(keypair.clone()),
         gossipsub_config,
-    ).map_err(|msg| anyhow::anyhow!("gossipsub behaviour error: {}", msg))?;
+    )
+    .map_err(|msg| anyhow::anyhow!("gossipsub behaviour error: {}", msg))?;
 
     Ok(gossipsub)
 }
@@ -56,22 +52,22 @@ pub fn create_swarm(
     gossipsub: gossipsub::Behaviour,
 ) -> anyhow::Result<Swarm<MyBehaviour>> {
     let peer_id = keypair.public().to_peer_id();
-    
+
     let identify = identify::Behaviour::new(identify::Config::new(
         "/ebpf-blockchain/1.0.0".into(),
         keypair.public(),
     ));
 
-    let mdns = mdns::tokio::Behaviour::new(
-        mdns::Config::default(),
-        peer_id,
-    )?;
+    let mdns = mdns::tokio::Behaviour::new(mdns::Config::default(), peer_id)?;
 
     let sync = request_response::cbor::Behaviour::new(
-        [(libp2p::StreamProtocol::new(SyncRequest::protocol()), request_response::ProtocolSupport::Full)],
+        [(
+            libp2p::StreamProtocol::new(SyncRequest::protocol()),
+            request_response::ProtocolSupport::Full,
+        )],
         request_response::Config::default(),
     );
-    
+
     // TAREA 2.5: Configure Kademlia DHT
     let kad_store = kad::store::MemoryStore::new(peer_id);
     let protocol_id = libp2p::StreamProtocol::new("/ebpf-blockchain/kad/1.0.0");
@@ -79,8 +75,12 @@ pub fn create_swarm(
     // Configure Kademlia with proper parameters for server mode
     let kad_config = {
         let mut config = kad::Config::new(protocol_id);
-        config.set_publication_interval(Some(Duration::from_secs(KADEMLIA_PUBLICATION_INTERVAL_SECS)));
-        config.set_provider_publication_interval(Some(Duration::from_secs(KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS)));
+        config.set_publication_interval(Some(Duration::from_secs(
+            KADEMLIA_PUBLICATION_INTERVAL_SECS,
+        )));
+        config.set_provider_publication_interval(Some(Duration::from_secs(
+            KADEMLIA_PROVIDER_PUBLICATION_INTERVAL_SECS,
+        )));
         config
     };
 
@@ -103,7 +103,9 @@ pub fn create_swarm(
                 mdns,
             })
         })?
-        .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(IDLE_CONNECTION_TIMEOUT_SECS)))
+        .with_swarm_config(|c| {
+            c.with_idle_connection_timeout(Duration::from_secs(IDLE_CONNECTION_TIMEOUT_SECS))
+        })
         .build();
 
     Ok(swarm)

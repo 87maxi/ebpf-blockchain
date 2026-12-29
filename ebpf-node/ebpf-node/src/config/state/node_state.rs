@@ -1,20 +1,31 @@
 //! NodeState implementation module
 //! Contains the NodeState struct and its methods
 
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::{
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, RwLock,
+    },
+};
 
 use libp2p::{Multiaddr, PeerId};
 use rocksdb::DB;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::config::node::NodeConfig;
-use crate::config::types::{Block, BlockHash, BlockSignature, Checkpoint, SignatureType, SlashingEvent, Transaction, ValidatorId};
-use crate::crypto::{FHEConsensus, FheEngine};
-use crate::security::{
-    eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection,
-    sybil::SybilProtection,
+use crate::{
+    config::{
+        node::NodeConfig,
+        types::{
+            Block, BlockHash, BlockSignature, Checkpoint, SignatureType, SlashingEvent,
+            Transaction, ValidatorId,
+        },
+    },
+    crypto::{FHEConsensus, FheEngine},
+    security::{
+        eclipse::EclipseProtection, peer_store::PeerStore, replay::ReplayProtection,
+        sybil::SybilProtection,
+    },
 };
 
 /// Node state shared across the application
@@ -95,7 +106,13 @@ impl NodeState {
         // Atomic increment - no lock needed for counter
         let idx = self.proposer_rotation_index.fetch_add(1, Ordering::Relaxed);
 
-        let validators: Vec<ValidatorId> = self.validator_peers.read().unwrap().iter().cloned().collect();
+        let validators: Vec<ValidatorId> = self
+            .validator_peers
+            .read()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect();
         if validators.is_empty() {
             return None;
         }
@@ -122,13 +139,24 @@ impl NodeState {
 
     /// Get all validators as Vec (useful for iteration)
     pub fn get_all_validators(&self) -> Vec<ValidatorId> {
-        self.validator_peers.read().unwrap().iter().cloned().collect()
+        self.validator_peers
+            .read()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect()
     }
 
     /// Get current proposer (without rotation)
     pub fn get_current_proposer(&self) -> Option<ValidatorId> {
         let idx = self.proposer_rotation_index.load(Ordering::Relaxed);
-        let validators: Vec<ValidatorId> = self.validator_peers.read().unwrap().iter().cloned().collect();
+        let validators: Vec<ValidatorId> = self
+            .validator_peers
+            .read()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect();
         if validators.is_empty() {
             return None;
         }
@@ -138,7 +166,8 @@ impl NodeState {
     /// Create a new block and persist to RocksDB (optimized with cache)
     pub fn create_block(&self, transactions: Vec<Transaction>) -> anyhow::Result<Block> {
         // Load latest height from cache or DB
-        let latest_height: u64 = self.db
+        let latest_height: u64 = self
+            .db
             .get(b"latest_height".as_ref())
             .ok()
             .flatten()
@@ -146,7 +175,7 @@ impl NodeState {
             .unwrap_or(0);
 
         let height = latest_height + 1;
-        
+
         // Get parent hash from cache or DB
         let parent_hash = if latest_height > 0 {
             let parent_key = format!("block:{}", latest_height);
@@ -165,10 +194,8 @@ impl NodeState {
         };
 
         // Get proposer (atomic access to counter)
-        let proposer = self
-            .get_next_proposer()
-            .unwrap_or(self.local_peer_id);
-        
+        let proposer = self.get_next_proposer().unwrap_or(self.local_peer_id);
+
         let timestamp = get_current_timestamp();
         let total_validators = self.get_validator_count();
 
@@ -187,7 +214,7 @@ impl NodeState {
         let block_key = format!("block:{}", height);
         let block_data = bincode::serialize(&block)?;
         batch.put(block_key.as_bytes(), block_data);
-        
+
         // Update latest_height
         let height_data = bincode::serialize(&height)?;
         batch.put(b"latest_height".as_ref(), height_data);
@@ -209,7 +236,8 @@ impl NodeState {
         let events_key = format!("slashing_events:{}", event.validator_id);
 
         // Get current count from DB
-        let current_count: u32 = self.db
+        let current_count: u32 = self
+            .db
             .get(count_key.as_bytes())
             .ok()
             .flatten()
@@ -222,7 +250,7 @@ impl NodeState {
         // Use WriteBatch for atomicity
         let mut batch = rocksdb::WriteBatch::default();
         batch.put(count_key.as_bytes(), bincode::serialize(&new_count)?);
-        
+
         // Store individual event with index
         let event_key = format!("{}:{}", events_key, new_count);
         batch.put(event_key.as_bytes(), bincode::serialize(&event)?);

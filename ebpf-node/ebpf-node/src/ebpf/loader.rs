@@ -1,5 +1,7 @@
-use aya::{Ebpf, EbpfLoader};
-use aya::programs::{KProbe, Xdp, XdpFlags};
+use aya::{
+    programs::{KProbe, Xdp, XdpFlags},
+    Ebpf, EbpfLoader,
+};
 use tracing::{info, warn};
 
 /// Load the eBPF program from the compiled binary

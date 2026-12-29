@@ -41,7 +41,12 @@ impl Checkpoint {
 
 impl SlashingEvent {
     /// Create from string-based validator ID (for legacy data migration)
-    pub fn from_legacy_string(validator_id_str: &str, block_height: u64, reason: String, evidence: String) -> Self {
+    pub fn from_legacy_string(
+        validator_id_str: &str,
+        block_height: u64,
+        reason: String,
+        evidence: String,
+    ) -> Self {
         Self {
             validator_id: ValidatorId::from_base58(validator_id_str).unwrap_or_else(|_| {
                 // Fallback: create a random PeerId for legacy data

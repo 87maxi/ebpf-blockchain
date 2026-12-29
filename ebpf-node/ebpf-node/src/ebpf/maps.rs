@@ -1,7 +1,9 @@
 // ebpf/maps.rs
-use aya::{Ebpf, maps::{HashMap, LpmTrie, MapData}};
-use aya::maps::lpm_trie::Key;
-use anyhow::{Result, Context};
+use anyhow::{Context, Result};
+use aya::{
+    maps::{lpm_trie::Key, HashMap, LpmTrie, MapData},
+    Ebpf,
+};
 
 /// Type-safe eBPF map manager
 pub struct EbpfMaps<'a> {
@@ -15,28 +17,31 @@ impl<'a> EbpfMaps<'a> {
 
     /// Type-safe access to LATENCY_STATS (HashMap<u64, u64>)
     pub fn latency_stats(&self) -> Result<HashMap<&MapData, u64, u64>> {
-        let map = self.ebpf.map("LATENCY_STATS")
+        let map = self
+            .ebpf
+            .map("LATENCY_STATS")
             .context("Failed to get LATENCY_STATS map")?;
-        HashMap::try_from(map)
-            .context("Failed to convert LATENCY_STATS to HashMap")
+        HashMap::try_from(map).context("Failed to convert LATENCY_STATS to HashMap")
     }
 
     /// Type-safe access to NODES_WHITELIST (LpmTrie<u32, u32>)
     /// Read-only: uses &MapData (Borrow<MapData>)
     pub fn whitelist(&self) -> Result<LpmTrie<&MapData, u32, u32>> {
-        let map = self.ebpf.map("NODES_WHITELIST")
+        let map = self
+            .ebpf
+            .map("NODES_WHITELIST")
             .context("Failed to get NODES_WHITELIST map")?;
-        LpmTrie::try_from(map)
-            .context("Failed to convert NODES_WHITELIST to LpmTrie")
+        LpmTrie::try_from(map).context("Failed to convert NODES_WHITELIST to LpmTrie")
     }
 
     /// Type-safe access to NODES_BLACKLIST (mutable LpmTrie)
     /// Mutable: uses &mut MapData (BorrowMut<MapData>) for insert/remove
     pub fn blacklist(&mut self) -> Result<LpmTrie<&mut MapData, u32, u32>> {
-        let map = self.ebpf.map_mut("NODES_BLACKLIST")
+        let map = self
+            .ebpf
+            .map_mut("NODES_BLACKLIST")
             .context("Failed to get NODES_BLACKLIST map")?;
-        LpmTrie::try_from(map)
-            .context("Failed to convert NODES_BLACKLIST to LpmTrie")
+        LpmTrie::try_from(map).context("Failed to convert NODES_BLACKLIST to LpmTrie")
     }
 
     /// Get whitelist size
@@ -55,7 +60,8 @@ impl<'a> EbpfMaps<'a> {
     pub fn block_ip(&mut self, ip: u32, prefix_len: u32) -> Result<()> {
         let key = Key::new(prefix_len, ip);
         let mut blacklist = self.blacklist()?;
-        blacklist.insert(&key, &1u32, 0)
+        blacklist
+            .insert(&key, &1u32, 0)
             .context("Failed to insert IP into blacklist")
     }
 
@@ -63,7 +69,8 @@ impl<'a> EbpfMaps<'a> {
     pub fn unblock_ip(&mut self, ip: u32, prefix_len: u32) -> Result<()> {
         let key = Key::new(prefix_len, ip);
         let mut blacklist = self.blacklist()?;
-        blacklist.remove(&key)
+        blacklist
+            .remove(&key)
             .context("Failed to remove IP from blacklist")
     }
 
@@ -92,7 +99,8 @@ impl<'a> EbpfMaps<'a> {
             Ok(s) => s,
             Err(_) => return 0,
         };
-        let total: u64 = stats.iter()
+        let total: u64 = stats
+            .iter()
             .filter_map(|entry| entry.ok().map(|(_, v)| v))
             .sum();
         total as i64
@@ -103,7 +111,8 @@ impl<'a> EbpfMaps<'a> {
         // Try to read from DROPPED_PACKETS map if it exists
         if let Some(map) = self.ebpf.map("DROPPED_PACKETS") {
             if let Ok(drop_map) = HashMap::<_, u32, u64>::try_from(map) {
-                let total: u64 = drop_map.iter()
+                let total: u64 = drop_map
+                    .iter()
                     .filter_map(|entry| entry.ok().map(|(_, v)| v))
                     .sum();
                 return total as i64;

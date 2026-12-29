@@ -4,11 +4,12 @@
 //!
 //! ⚠️ CONSISTENCY FIX: Block uses flat fields as single source of truth
 
-use blake3::Hasher;
-use serde::{Deserialize, Serialize};
-use libp2p::PeerId;
 use std::collections::HashSet;
-use anyhow::{Result, bail};
+
+use anyhow::{bail, Result};
+use blake3::Hasher;
+use libp2p::PeerId;
+use serde::{Deserialize, Serialize};
 
 // Re-export Transaction and BlockHash from config types
 use crate::config::types::{BlockHash, Transaction};
@@ -151,7 +152,12 @@ impl Block {
     }
 
     /// Calculate initial block hash
-    fn compute_initial_hash(height: u64, parent_hash: &BlockHash, proposer: &ValidatorId, timestamp: u64) -> BlockHash {
+    fn compute_initial_hash(
+        height: u64,
+        parent_hash: &BlockHash,
+        proposer: &ValidatorId,
+        timestamp: u64,
+    ) -> BlockHash {
         let mut hasher = Hasher::new();
         hasher.update(height.to_string().as_bytes());
         hasher.update(parent_hash.as_bytes());
@@ -165,7 +171,12 @@ impl Block {
 
     /// Calculate full block hash (from flat fields)
     pub fn compute_block_hash(&self) -> BlockHash {
-        Self::compute_initial_hash(self.height, &self.parent_hash, &self.proposer, self.timestamp)
+        Self::compute_initial_hash(
+            self.height,
+            &self.parent_hash,
+            &self.proposer,
+            self.timestamp,
+        )
     }
 
     /// Convert Block to BlockHeader (derive header from flat fields)
@@ -219,7 +230,8 @@ impl Block {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        if self.timestamp > now + 300 { // 5 minutos de tolerancia
+        if self.timestamp > now + 300 {
+            // 5 minutos de tolerancia
             bail!("Block timestamp is in the future");
         }
 
@@ -319,8 +331,9 @@ impl From<&Block> for BlockSummary {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use libp2p::identity::Keypair;
+
+    use super::*;
 
     fn generate_peer_id() -> PeerId {
         let keypair = Keypair::generate_ed25519();
@@ -364,15 +377,8 @@ mod tests {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let block = Block::new(
-            1,
-            parent_hash,
-            proposer.clone(),
-            1000000,
-            3,
-            vec![tx],
-        );
+
+        let block = Block::new(1, parent_hash, proposer.clone(), 1000000, 3, vec![tx]);
 
         assert_eq!(block.height, 1);
         assert_eq!(block.proposer, proposer);
@@ -385,15 +391,8 @@ mod tests {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let mut block = Block::new(
-            1,
-            parent_hash,
-            proposer,
-            1000000,
-            3,
-            vec![tx],
-        );
+
+        let mut block = Block::new(1, parent_hash, proposer, 1000000, 3, vec![tx]);
 
         // Verificar bloque válido
         assert!(block.verify().is_ok());
@@ -403,36 +402,25 @@ mod tests {
     fn test_block_verify_duplicate_nullifier() {
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let mut block = Block::new(
-            1,
-            parent_hash,
-            proposer,
-            1000000,
-            3,
-            vec![],
-        );
+
+        let mut block = Block::new(1, parent_hash, proposer, 1000000, 3, vec![]);
         block.add_nullifier([1u8; 32]);
         block.add_nullifier([1u8; 32]); // Duplicate
 
         let result = block.verify();
         assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("Duplicate nullifier"));
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("Duplicate nullifier"));
     }
 
     #[test]
     fn test_compute_tx_root_empty() {
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let block = Block::new(
-            1,
-            parent_hash,
-            proposer,
-            1000000,
-            3,
-            vec![],
-        );
+
+        let block = Block::new(1, parent_hash, proposer, 1000000, 3, vec![]);
         let tx_root = block.compute_tx_root();
 
         // Empty transactions should return zero hash
@@ -445,15 +433,8 @@ mod tests {
         let tx2 = Transaction::new("tx_002".to_string(), "data_002".to_string(), 2);
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let block = Block::new(
-            42,
-            parent_hash,
-            proposer,
-            2000000,
-            5,
-            vec![tx1, tx2],
-        );
+
+        let block = Block::new(42, parent_hash, proposer, 2000000, 5, vec![tx1, tx2]);
 
         let summary = BlockSummary::from(&block);
 
@@ -468,15 +449,8 @@ mod tests {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let block = Block::new(
-            1,
-            parent_hash,
-            proposer.clone(),
-            1000000,
-            3,
-            vec![tx],
-        );
+
+        let block = Block::new(1, parent_hash, proposer.clone(), 1000000, 3, vec![tx]);
 
         // Convert to header
         let header = block.to_header();
@@ -493,15 +467,8 @@ mod tests {
         let tx = Transaction::new("tx_001".to_string(), "data_001".to_string(), 1);
         let parent_hash = BlockHash::genesis();
         let proposer = ValidatorId::from_peer_id(generate_peer_id());
-        
-        let block = Block::new(
-            42,
-            parent_hash,
-            proposer.clone(),
-            2000000,
-            5,
-            vec![tx],
-        );
+
+        let block = Block::new(42, parent_hash, proposer.clone(), 2000000, 5, vec![tx]);
 
         // Flat field access
         let flat_height = block.height;

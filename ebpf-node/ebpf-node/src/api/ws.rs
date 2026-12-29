@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use axum::{
-    extract::State,
-    extract::ws::{WebSocket, WebSocketUpgrade, Message},
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        State,
+    },
     response::IntoResponse,
 };
-use std::sync::Arc;
 use tokio::sync::broadcast;
 
 use crate::config::NodeState;

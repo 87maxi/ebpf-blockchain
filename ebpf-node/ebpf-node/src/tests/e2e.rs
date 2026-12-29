@@ -12,7 +12,7 @@ async fn test_end_to_end_blockchain() {
     // 3. Proponer bloque
     // 4. Votar (PreVote, PreCommit)
     // 5. Commit bloque
-    
+
     assert!(true); // Placeholder para E2E
 }
 
@@ -26,33 +26,30 @@ async fn test_end_to_end_zk_transaction() {
     // 3. Propagar transacción
     // 4. Validar en consenso
     // 5. Commit con nullifier
-    
+
     assert!(true); // Placeholder
 }
 
 /// E2E Test: Recovery desde shreds
 #[tokio::test]
 async fn test_shred_recovery() {
-    use crate::p2p::turbine::{Shred, ShredType, ErasureCodingConfig, split_block_into_shreds};
-    use crate::p2p::turbine::reconstruct_block;
-    use crate::config::types::{Block, BlockHash, ValidatorId, BlockHeader};
     use libp2p::identity::Keypair;
+
+    use crate::{
+        config::types::{Block, BlockHash, BlockHeader, ValidatorId},
+        p2p::turbine::{
+            reconstruct_block, split_block_into_shreds, ErasureCodingConfig, Shred, ShredType,
+        },
+    };
 
     // Crear bloque de prueba
     let keypair = Keypair::generate_ed25519();
     let peer_id = libp2p::PeerId::from_public_key(&keypair.public());
-    
+
     let parent_hash = BlockHash::genesis();
     let proposer = ValidatorId::from_peer_id(peer_id);
 
-    let block = Block::new(
-        1,
-        parent_hash,
-        proposer,
-        1000000,
-        3,
-        vec![],
-    );
+    let block = Block::new(1, parent_hash, proposer, 1000000, 3, vec![]);
 
     // Split en shreds
     let config = ErasureCodingConfig::new(10, 2);
@@ -61,8 +58,14 @@ async fn test_shred_recovery() {
     assert!(!shreds.is_empty());
 
     // Verificar que hay data y coding shreds
-    let data_count = shreds.iter().filter(|s| s.shred_type == ShredType::Data).count();
-    let coding_count = shreds.iter().filter(|s| s.shred_type == ShredType::Coding).count();
+    let data_count = shreds
+        .iter()
+        .filter(|s| s.shred_type == ShredType::Data)
+        .count();
+    let coding_count = shreds
+        .iter()
+        .filter(|s| s.shred_type == ShredType::Coding)
+        .count();
 
     assert!(data_count > 0);
     assert!(coding_count > 0);
@@ -75,10 +78,12 @@ async fn test_shred_recovery() {
 /// E2E Test: Column Families CRUD
 #[tokio::test]
 async fn test_column_families_crud() {
-    use crate::db::{save_block, get_block, save_nullifier, is_nullifier_used, save_metadata};
     use std::sync::Arc;
-    use tempfile::TempDir;
+
     use rocksdb::DB;
+    use tempfile::TempDir;
+
+    use crate::db::{get_block, is_nullifier_used, save_block, save_metadata, save_nullifier};
 
     // Setup in-memory DB para testing
     let temp_dir = TempDir::new().unwrap();
@@ -88,7 +93,7 @@ async fn test_column_families_crud() {
     // Test save/get block
     let block_data = b"test block data";
     save_block(&db, 42, block_data).unwrap();
-    
+
     let result = get_block(&db, 42).unwrap();
     assert!(result.is_some());
     assert_eq!(result.unwrap(), block_data);
@@ -96,7 +101,7 @@ async fn test_column_families_crud() {
     // Test nullifier
     let nullifier = [42u8; 32];
     save_nullifier(&db, &nullifier).unwrap();
-    
+
     let used = is_nullifier_used(&db, &nullifier).unwrap();
     assert!(used);
 
@@ -141,7 +146,7 @@ async fn test_poseidon_hash_integration() {
     // Test básico
     let left = [1u8; 32];
     let right = [2u8; 32];
-    
+
     let hash = poseidon_hash(&left, &right);
     assert_ne!(hash, [0u8; 32]);
 

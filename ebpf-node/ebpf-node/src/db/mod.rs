@@ -8,11 +8,11 @@
 //! - nullifiers: Nullifiers ZK
 //! - metadata: Metadata del sistema
 
-pub mod rocksdb;
 pub mod backup;
 pub mod column_families;
+pub mod rocksdb;
 
 // Re-exports
-pub use rocksdb::*;
 pub use backup::*;
 pub use column_families::*;
+pub use rocksdb::*;

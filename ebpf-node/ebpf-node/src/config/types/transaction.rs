@@ -3,8 +3,10 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::config::get_current_timestamp;
-use crate::config::constants::{NONCE_MAX_AGE_SECS, NONCE_KEY_PREFIX, PROCESSED_TX_PREFIX};
+use crate::config::{
+    constants::{NONCE_KEY_PREFIX, NONCE_MAX_AGE_SECS, PROCESSED_TX_PREFIX},
+    get_current_timestamp,
+};
 
 /// Transaction structure for the blockchain
 #[derive(Clone, Serialize, Deserialize, Debug)]

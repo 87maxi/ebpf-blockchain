@@ -1,5 +1,4 @@
-use libp2p::{gossipsub, identify, mdns, request_response, kad};
-use libp2p::swarm::NetworkBehaviour;
+use libp2p::{gossipsub, identify, kad, mdns, request_response, swarm::NetworkBehaviour};
 
 use crate::config::{SyncRequest, SyncResponse};
 

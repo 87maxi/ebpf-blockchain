@@ -28,23 +28,21 @@ pub struct BenchmarkResults {
 /// Generate benchmark report
 pub fn generate_benchmark_report(results: &[BenchmarkResults]) -> String {
     let mut report = String::new();
-    
+
     report.push_str("========================================\n");
     report.push_str("BENCHMARK RESULTS\n");
     report.push_str("========================================\n\n");
-    
+
     for result in results {
         report.push_str(&format!(
             "Mean: {:.2} ns\n\
              Std Dev: {:.2} ns\n\
              Samples: {}\n\n",
-            result.mean_ns as f64,
-            result.std_dev_ns as f64,
-            result.samples
+            result.mean_ns as f64, result.std_dev_ns as f64, result.samples
         ));
     }
-    
+
     report.push_str("========================================\n");
-    
+
     report
 }

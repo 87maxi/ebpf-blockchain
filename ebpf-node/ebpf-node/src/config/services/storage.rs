@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use rocksdb::{DB, WriteBatch};
+use rocksdb::{WriteBatch, DB};
 use tracing::{info, warn};
 
 use crate::config::types::{Block, BlockHash, ValidatorId};
@@ -68,7 +68,7 @@ impl BlockStorage {
         }
 
         let parent_height = height - 1;
-        
+
         // First check cache
         {
             if let Some(ref last_hash) = *self.last_block_hash.read().unwrap() {
@@ -81,7 +81,8 @@ impl BlockStorage {
 
         // Fall back to DB
         let key = format!("block:{}", parent_height);
-        self.db.get(key.as_bytes())
+        self.db
+            .get(key.as_bytes())
             .ok()
             .flatten()
             .and_then(|v| bincode::deserialize::<Block>(&v).ok())
@@ -124,7 +125,8 @@ impl BlockStorage {
         self.db.write(batch)?;
 
         // Update cache
-        self.latest_height.store(height, std::sync::atomic::Ordering::SeqCst);
+        self.latest_height
+            .store(height, std::sync::atomic::Ordering::SeqCst);
         *self.last_block_hash.write().unwrap() = Some(block.hash);
 
         info!(
@@ -141,7 +143,8 @@ impl BlockStorage {
     /// Get a block by height
     pub fn get_block(&self, height: u64) -> Option<Block> {
         let key = format!("block:{}", height);
-        self.db.get(key.as_bytes())
+        self.db
+            .get(key.as_bytes())
             .ok()
             .flatten()
             .and_then(|v| bincode::deserialize::<Block>(&v).ok())
@@ -162,8 +165,9 @@ impl BlockStorage {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use tempfile::TempDir;
+
+    use super::*;
 
     fn create_test_storage() -> BlockStorage {
         let temp_dir = TempDir::new().unwrap();
@@ -183,16 +187,19 @@ mod tests {
     fn test_create_block() {
         let storage = create_test_storage();
 
-        let tx = crate::config::types::Transaction::new("tx_001".to_string(), "data".to_string(), 1);
-        
-        let block = storage.create_block(
-            1,
-            BlockHash::genesis(),
-            ValidatorId::from_peer_id(libp2p::PeerId::random()),
-            1000000,
-            3,
-            vec![tx],
-        ).unwrap();
+        let tx =
+            crate::config::types::Transaction::new("tx_001".to_string(), "data".to_string(), 1);
+
+        let block = storage
+            .create_block(
+                1,
+                BlockHash::genesis(),
+                ValidatorId::from_peer_id(libp2p::PeerId::random()),
+                1000000,
+                3,
+                vec![tx],
+            )
+            .unwrap();
 
         assert_eq!(block.height, 1);
         assert!(block.hash.to_hex().starts_with("0x"));
@@ -204,15 +211,18 @@ mod tests {
         let storage = create_test_storage();
 
         // Create block
-        let tx = crate::config::types::Transaction::new("tx_001".to_string(), "data".to_string(), 1);
-        let block = storage.create_block(
-            1,
-            BlockHash::genesis(),
-            ValidatorId::from_peer_id(libp2p::PeerId::random()),
-            1000000,
-            3,
-            vec![tx],
-        ).unwrap();
+        let tx =
+            crate::config::types::Transaction::new("tx_001".to_string(), "data".to_string(), 1);
+        let block = storage
+            .create_block(
+                1,
+                BlockHash::genesis(),
+                ValidatorId::from_peer_id(libp2p::PeerId::random()),
+                1000000,
+                3,
+                vec![tx],
+            )
+            .unwrap();
 
         // Retrieve block
         let retrieved = storage.get_block(1).unwrap();

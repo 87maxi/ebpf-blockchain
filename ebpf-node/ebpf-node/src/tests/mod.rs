@@ -2,25 +2,29 @@
 // P3-2: Test Suite - Unit Tests for Security and Consensus
 // ============================================================================
 
-use crate::config::{Transaction, Vote, Block, Checkpoint, SlashingEvent, CHECKPOINT_INTERVAL, get_current_timestamp};
-use crate::security::replay::ReplayProtection;
-use crate::security::sybil::SybilProtection;
-use crate::security::eclipse::EclipseProtection;
+use std::{net::Ipv4Addr, sync::Arc};
+
+use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use rocksdb::DB;
 use tempfile::TempDir;
-use std::sync::Arc;
-use std::net::Ipv4Addr;
-use ed25519_dalek::{Signer, VerifyingKey, SigningKey};
+
+use crate::{
+    config::{
+        get_current_timestamp, Block, Checkpoint, SlashingEvent, Transaction, Vote,
+        CHECKPOINT_INTERVAL,
+    },
+    security::{eclipse::EclipseProtection, replay::ReplayProtection, sybil::SybilProtection},
+};
 
 // ============================================================================
 // Test Modules
 // ============================================================================
 
-pub mod integration;
-pub mod e2e;
-pub mod coverage;
-pub mod benchmarks;
 pub mod audit_fix_tests; // Tests for audit corrections (Fases 1-4)
+pub mod benchmarks;
+pub mod coverage;
+pub mod e2e;
+pub mod integration;
 pub mod optimization_benchmarks; // Benchmarks for optimization validation (Fase 4)
 
 // ============================================================================
@@ -28,7 +32,6 @@ pub mod optimization_benchmarks; // Benchmarks for optimization validation (Fase
 // ============================================================================
 
 // ... (existing tests continue below)
-
 
 #[cfg(test)]
 mod replay_protection_tests {
@@ -130,8 +133,9 @@ mod replay_protection_tests {
 
 #[cfg(test)]
 mod sybil_protection_tests {
-    use super::*;
     use libp2p::PeerId;
+
+    use super::*;
 
     fn create_test_db() -> Arc<DB> {
         let temp_dir = TempDir::new().unwrap();
@@ -144,8 +148,12 @@ mod sybil_protection_tests {
         let protection = SybilProtection::new(db, 3); // Max 3 per IP
 
         let ip = Ipv4Addr::new(192, 168, 1, 100);
-        let peer1: PeerId = "12D3KooWShell1".parse().unwrap_or_else(|_| PeerId::random());
-        let peer2: PeerId = "12D3KooWShell2".parse().unwrap_or_else(|_| PeerId::random());
+        let peer1: PeerId = "12D3KooWShell1"
+            .parse()
+            .unwrap_or_else(|_| PeerId::random());
+        let peer2: PeerId = "12D3KooWShell2"
+            .parse()
+            .unwrap_or_else(|_| PeerId::random());
         let peer3: PeerId = PeerId::random();
         let peer4: PeerId = PeerId::random();
 
@@ -217,8 +225,9 @@ mod sybil_protection_tests {
 
 #[cfg(test)]
 mod eclipse_protection_tests {
-    use super::*;
     use libp2p::PeerId;
+
+    use super::*;
 
     fn create_test_db() -> Arc<DB> {
         let temp_dir = TempDir::new().unwrap();
@@ -243,7 +252,11 @@ mod eclipse_protection_tests {
 
         assert_eq!(peers, 3);
         assert_eq!(prefixes, 3);
-        assert!(score < 30.0, "Low risk expected with diverse peers, got {}", score);
+        assert!(
+            score < 30.0,
+            "Low risk expected with diverse peers, got {}",
+            score
+        );
     }
 
     #[test]
@@ -264,7 +277,11 @@ mod eclipse_protection_tests {
 
         assert_eq!(peers, 3);
         assert_eq!(prefixes, 1);
-        assert!(score > 30.0, "High risk expected with single prefix, got {}", score);
+        assert!(
+            score > 30.0,
+            "High risk expected with single prefix, got {}",
+            score
+        );
     }
 
     #[test]
@@ -279,7 +296,11 @@ mod eclipse_protection_tests {
         let (score, prefixes, peers) = protection.calculate_risk_score();
 
         assert_eq!(peers, 1);
-        assert!(score > 30.0, "High risk expected with single peer, got {}", score);
+        assert!(
+            score > 30.0,
+            "High risk expected with single peer, got {}",
+            score
+        );
     }
 
     #[test]
@@ -398,10 +419,7 @@ mod signature_tests {
         let signature = signing_key.sign(vote.to_bytes().as_slice());
 
         // Verify signature
-        let result = verifying_key.verify_strict(
-            &vote.to_bytes(),
-            &signature,
-        );
+        let result = verifying_key.verify_strict(&vote.to_bytes(), &signature);
         assert!(result.is_ok(), "Valid signature should verify");
     }
 
@@ -428,10 +446,7 @@ mod signature_tests {
         );
 
         // Signature should not verify for tampered vote
-        let result = verifying_key.verify_strict(
-            &tampered_vote.to_bytes(),
-            &signature,
-        );
+        let result = verifying_key.verify_strict(&tampered_vote.to_bytes(), &signature);
         assert!(result.is_err(), "Tampered vote should fail verification");
     }
 
@@ -462,12 +477,12 @@ mod consensus_tests {
     fn test_quorum_calculation() {
         // 2/3 majority with rounding up: (total * 2 + 2) / 3
         let test_cases = vec![
-            (1, 1),   // 1 validator → 1 vote needed
-            (2, 2),   // 2 validators → 2 votes needed
-            (3, 2),   // 3 validators → 2 votes needed
-            (4, 3),   // 4 validators → 3 votes needed
-            (5, 4),   // 5 validators → 4 votes needed
-            (10, 7),  // 10 validators → 7 votes needed
+            (1, 1),  // 1 validator → 1 vote needed
+            (2, 2),  // 2 validators → 2 votes needed
+            (3, 2),  // 3 validators → 2 votes needed
+            (4, 3),  // 4 validators → 3 votes needed
+            (5, 4),  // 5 validators → 4 votes needed
+            (10, 7), // 10 validators → 7 votes needed
         ];
 
         for (total, expected) in test_cases {

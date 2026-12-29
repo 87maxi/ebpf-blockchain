@@ -4,7 +4,7 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use crate::config::types::{ValidatorId, TxId};
+use crate::config::types::{TxId, ValidatorId};
 
 /// Vote structure for consensus with strongly-typed identifiers
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

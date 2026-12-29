@@ -34,7 +34,7 @@ impl NodeIdentity {
         let keypair_bytes = keypair.to_bytes();
         let mut private_key_bytes = [0u8; 32];
         private_key_bytes.copy_from_slice(&keypair_bytes[..32]);
-        
+
         let signing_key = Arc::new(SigningKey::from_bytes(&private_key_bytes));
         let verifying_key = Arc::new(VerifyingKey::from(&*signing_key));
         let peer_id = ValidatorId::from_peer_id(*keypair.public().as_peer_id());
@@ -50,9 +50,9 @@ impl NodeIdentity {
     pub fn from_persisted_key(persisted_key: &[u8; 32]) -> Self {
         let signing_key = Arc::new(SigningKey::from_bytes(persisted_key));
         let verifying_key = Arc::new(VerifyingKey::from(&*signing_key));
-        let peer_id = ValidatorId::from_peer_id(
-            libp2p::PeerId::from_public_key(&signing_key.verifying_key())
-        );
+        let peer_id = ValidatorId::from_peer_id(libp2p::PeerId::from_public_key(
+            &signing_key.verifying_key(),
+        ));
 
         Self {
             peer_id,
@@ -91,7 +91,10 @@ mod tests {
         let keypair = libp2p::identity::ed25519::Keypair::generate();
         let identity = NodeIdentity::from_keypair(&keypair);
 
-        assert_eq!(identity.peer_id.to_base58(), keypair.public().to_peer_id().to_base58());
+        assert_eq!(
+            identity.peer_id.to_base58(),
+            keypair.public().to_peer_id().to_base58()
+        );
     }
 
     #[test]
@@ -112,7 +115,7 @@ mod tests {
         let identity = NodeIdentity::from_keypair(&keypair);
 
         assert!(identity.is_proposer(identity.peer_id.as_peer_id()));
-        
+
         let other_peer = ValidatorId::from_peer_id(libp2p::PeerId::random());
         assert!(!identity.is_proposer(other_peer.as_peer_id()));
     }

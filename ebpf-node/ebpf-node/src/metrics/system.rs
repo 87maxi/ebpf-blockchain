@@ -1,6 +1,6 @@
 use tracing::debug;
 
-use crate::metrics::prometheus::{MEMORY_USAGE_BYTES, THREAD_COUNT, UPTIME_SECONDS, UPTIME};
+use crate::metrics::prometheus::{MEMORY_USAGE_BYTES, THREAD_COUNT, UPTIME, UPTIME_SECONDS};
 
 /// Update system metrics (memory, threads, etc.)
 pub fn update_system_metrics() {
@@ -17,10 +17,10 @@ pub fn update_system_metrics() {
             }
         }
     }
-    
+
     // Update uptime
     UPTIME_SECONDS.set(UPTIME.get() as i64);
-    
+
     // Thread count (approximate)
     THREAD_COUNT.set(0); // Will be updated by tokio runtime
 }

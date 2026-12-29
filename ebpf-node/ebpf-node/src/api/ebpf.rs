@@ -1,11 +1,11 @@
 //! eBPF hot-reload API endpoints
 
-use axum::{extract::State, http::StatusCode, response::Json};
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::config::NodeState;
-use crate::ebpf::hot_reload::EbpfHotReloadManager;
+use axum::{extract::State, http::StatusCode, response::Json};
+use serde::{Deserialize, Serialize};
+
+use crate::{config::NodeState, ebpf::hot_reload::EbpfHotReloadManager};
 
 /// Response for eBPF reload operation
 #[derive(Serialize, Deserialize)]
@@ -19,7 +19,7 @@ pub async fn ebpf_reload_handler(
     State(state): State<Arc<NodeState>>,
 ) -> (StatusCode, Json<EbpfReloadResponse>) {
     let hot_reload_manager = &state.hot_reload_manager;
-    
+
     match hot_reload_manager.reload().await {
         Ok(_) => {
             let response = EbpfReloadResponse {

@@ -1,8 +1,16 @@
-use axum::{extract::State, Json, http::StatusCode, response::IntoResponse, extract::Json as ExtractJson};
 use std::sync::Arc;
 
-use crate::config::{SecurityListResponse, SecurityEntry, SecurityActionResponse, get_current_timestamp, security_action_error};
-use crate::config::NodeState;
+use axum::{
+    extract::{Json as ExtractJson, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+
+use crate::config::{
+    get_current_timestamp, security_action_error, NodeState, SecurityActionResponse, SecurityEntry,
+    SecurityListResponse,
+};
 
 /// GET /api/v1/security/blacklist - Get blacklist
 pub async fn security_blacklist_get_handler(
@@ -14,7 +22,7 @@ pub async fn security_blacklist_get_handler(
         entries: vec![],
         total: 0,
     };
-    
+
     (StatusCode::OK, Json(response))
 }
 
@@ -23,10 +31,16 @@ pub async fn security_blacklist_put_handler(
     State(state): State<Arc<NodeState>>,
     ExtractJson(payload): ExtractJson<serde_json::Value>,
 ) -> (StatusCode, Json<SecurityActionResponse>) {
-    let action = payload.get("action").and_then(|v| v.as_str()).unwrap_or("add");
+    let action = payload
+        .get("action")
+        .and_then(|v| v.as_str())
+        .unwrap_or("add");
     let ip = payload.get("ip").and_then(|v| v.as_str()).unwrap_or("");
-    let reason = payload.get("reason").and_then(|v| v.as_str()).unwrap_or("manual");
-    
+    let reason = payload
+        .get("reason")
+        .and_then(|v| v.as_str())
+        .unwrap_or("manual");
+
     if ip.is_empty() {
         return security_action_error(
             StatusCode::BAD_REQUEST,
@@ -35,20 +49,27 @@ pub async fn security_blacklist_put_handler(
             "MISSING_IP",
         );
     }
-    
+
     // Parse duration
-    let duration_hours = payload.get("duration_hours").and_then(|v| v.as_u64()).unwrap_or(24);
-    
+    let duration_hours = payload
+        .get("duration_hours")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(24);
+
     // Note: In production, this would modify the eBPF XDP blacklist map
     // For POC, we acknowledge the request
-    let action_str = if action == "remove" { "removed" } else { "added" };
-    
+    let action_str = if action == "remove" {
+        "removed"
+    } else {
+        "added"
+    };
+
     let response = SecurityActionResponse {
         success: true,
         ip: ip.to_string(),
         action: action_str.to_string(),
     };
-    
+
     (StatusCode::OK, Json(response))
 }
 
@@ -57,7 +78,7 @@ pub async fn security_whitelist_get_handler(
     State(state): State<Arc<NodeState>>,
 ) -> (StatusCode, Json<SecurityListResponse>) {
     let whitelist_peers = state.sybil_protection.get_whitelisted_peers();
-    
+
     let mut entries = Vec::new();
     for peer_id in &whitelist_peers {
         entries.push(SecurityEntry {
@@ -68,11 +89,11 @@ pub async fn security_whitelist_get_handler(
             duration_hours: 0,
         });
     }
-    
+
     let response = SecurityListResponse {
         entries,
         total: whitelist_peers.len(),
     };
-    
+
     (StatusCode::OK, Json(response))
 }

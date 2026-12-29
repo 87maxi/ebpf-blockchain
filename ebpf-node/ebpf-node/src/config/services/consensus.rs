@@ -9,8 +9,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use libp2p::PeerId;
 
-use crate::config::types::ValidatorId;
-use crate::p2p::fhe_consensus::FHEConsensus;
+use crate::{config::types::ValidatorId, p2p::fhe_consensus::FHEConsensus};
 
 /// ConsensusCoordinator Service
 ///
@@ -40,8 +39,10 @@ impl ConsensusCoordinator {
 
     /// Get next proposer using round-robin (lock-free index)
     pub fn get_next_proposer(&self) -> Option<ValidatorId> {
-        let idx = self.proposer_rotation_index.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+        let idx = self
+            .proposer_rotation_index
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
         let validators = self.validator_peers.read().unwrap();
         if validators.is_empty() {
             return None;
@@ -69,7 +70,9 @@ impl ConsensusCoordinator {
 
     /// Get current proposer without rotation
     pub fn get_current_proposer(&self) -> Option<ValidatorId> {
-        let idx = self.proposer_rotation_index.load(std::sync::atomic::Ordering::Relaxed);
+        let idx = self
+            .proposer_rotation_index
+            .load(std::sync::atomic::Ordering::Relaxed);
         let validators = self.validator_peers.read().unwrap();
         if validators.is_empty() {
             return None;

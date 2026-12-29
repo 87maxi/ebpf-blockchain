@@ -7,13 +7,8 @@
 #[cfg(test)]
 mod port_configuration_tests {
     use crate::config::{
-        get_port_from_env,
-        DEFAULT_METRICS_PORT,
-        DEFAULT_RPC_PORT,
-        DEFAULT_WS_PORT,
-        DEFAULT_P2P_PORT,
-        METRICS_FALLBACK_PORT_SEQUENCE,
-        RPC_FALLBACK_PORT_SEQUENCE,
+        get_port_from_env, DEFAULT_METRICS_PORT, DEFAULT_P2P_PORT, DEFAULT_RPC_PORT,
+        DEFAULT_WS_PORT, METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE,
     };
 
     #[test]
@@ -64,11 +59,12 @@ mod port_configuration_tests {
 
 #[cfg(test)]
 mod sybil_protection_optimization_tests {
-    use crate::security::sybil::SybilProtection;
+    use std::{net::Ipv4Addr, sync::Arc};
+
     use rocksdb::DB;
     use tempfile::TempDir;
-    use std::sync::Arc;
-    use std::net::Ipv4Addr;
+
+    use crate::security::sybil::SybilProtection;
 
     fn create_test_db() -> Arc<DB> {
         let temp_dir = TempDir::new().unwrap();
@@ -126,7 +122,7 @@ mod sybil_protection_optimization_tests {
         let peer_id = libp2p::identity::PeerId::random();
 
         protection.register_connection(peer_id, &ip_1).unwrap();
-        
+
         assert_eq!(protection.count_connections_per_ip(&ip_1), 1);
         assert_eq!(protection.count_connections_per_ip(&ip_2), 0);
     }
@@ -176,7 +172,7 @@ mod sybil_protection_optimization_tests {
         // Remove one peer
         protection.remove_from_whitelist(peer_id_2).unwrap();
         assert_eq!(protection.get_whitelisted_peer_count(), 2);
-        
+
         let peers = protection.get_whitelisted_peers();
         assert!(peers.contains(&peer_id_1));
         assert!(!peers.contains(&peer_id_2));
@@ -186,8 +182,9 @@ mod sybil_protection_optimization_tests {
 
 #[cfg(test)]
 mod error_handling_tests {
-    use crate::config::{Transaction, NONCE_MAX_AGE_SECS};
     use std::time::SystemTime;
+
+    use crate::config::{Transaction, NONCE_MAX_AGE_SECS};
 
     #[test]
     fn test_transaction_timestamp_validation() {
@@ -197,11 +194,7 @@ mod error_handling_tests {
             .unwrap_or(0);
 
         // Valid transaction - recent timestamp
-        let valid_tx = Transaction::new(
-            "tx-valid".to_string(),
-            "data".to_string(),
-            1,
-        );
+        let valid_tx = Transaction::new("tx-valid".to_string(), "data".to_string(), 1);
         assert!(valid_tx.is_timestamp_valid());
 
         // Invalid transaction - old timestamp
@@ -228,10 +221,10 @@ mod error_handling_tests {
     fn test_transaction_hash_computation() {
         let tx1 = Transaction::new("tx-test".to_string(), "data".to_string(), 1);
         let tx2 = Transaction::new("tx-test".to_string(), "data".to_string(), 2);
-        
+
         // Different nonces should produce different hashes
         assert_ne!(tx1.hash, tx2.hash);
-        
+
         // Same inputs should produce same hash
         let tx3 = Transaction::new("tx-test".to_string(), "data".to_string(), 1);
         assert_eq!(tx1.hash, tx3.hash);
@@ -255,9 +248,7 @@ mod error_handling_tests {
 #[cfg(test)]
 mod security_constant_time_tests {
     use crate::security::{
-        constant_time_compare,
-        constant_time_compare_vec,
-        constant_time_compare_string,
+        constant_time_compare, constant_time_compare_string, constant_time_compare_vec,
         validate_nonce_constant_time,
     };
 
@@ -314,15 +305,14 @@ mod security_constant_time_tests {
     }
 }
 
-
 #[cfg(test)]
 mod optimization_benchmarks {
-    use crate::security::sybil::SybilProtection;
+    use std::{net::Ipv4Addr, sync::Arc, time::Instant};
+
     use rocksdb::DB;
     use tempfile::TempDir;
-    use std::sync::Arc;
-    use std::net::Ipv4Addr;
-    use std::time::Instant;
+
+    use crate::security::sybil::SybilProtection;
 
     fn create_test_db() -> Arc<DB> {
         let temp_dir = TempDir::new().unwrap();
@@ -349,8 +339,11 @@ mod optimization_benchmarks {
         let duration = start.elapsed();
 
         // Should be fast (O(1)) - less than 100ms for 1000 operations
-        assert!(duration.as_millis() < 100, 
-            "count_connections_per_ip should be O(1), took: {:?}", duration);
+        assert!(
+            duration.as_millis() < 100,
+            "count_connections_per_ip should be O(1), took: {:?}",
+            duration
+        );
     }
 
     #[test]
@@ -375,9 +368,11 @@ mod optimization_benchmarks {
         let duration = start.elapsed();
 
         // Should still be fast (O(1)) - less than 100ms for 100 operations
-        assert!(duration.as_millis() < 100,
-            "count_connections_per_ip should be O(1) even with 1000 connections, took: {:?}", 
-            duration);
+        assert!(
+            duration.as_millis() < 100,
+            "count_connections_per_ip should be O(1) even with 1000 connections, took: {:?}",
+            duration
+        );
     }
 
     #[test]
@@ -402,8 +397,11 @@ mod optimization_benchmarks {
         }
         let duration = start.elapsed();
 
-        assert!(duration.as_millis() < 100,
-            "get_whitelisted_peer_count should be O(1), took: {:?}", duration);
+        assert!(
+            duration.as_millis() < 100,
+            "get_whitelisted_peer_count should be O(1), took: {:?}",
+            duration
+        );
 
         // Benchmark get_peers operation
         let start = Instant::now();
@@ -413,8 +411,11 @@ mod optimization_benchmarks {
         }
         let duration = start.elapsed();
 
-        assert!(duration.as_millis() < 500,
-            "get_whitelisted_peers should be O(1), took: {:?}", duration);
+        assert!(
+            duration.as_millis() < 500,
+            "get_whitelisted_peers should be O(1), took: {:?}",
+            duration
+        );
     }
 }
 
@@ -423,25 +424,43 @@ mod constants_documentation_tests {
     #[test]
     fn test_port_constants_documented() {
         // These tests document what the constants represent
-        assert_eq!(crate::config::DEFAULT_METRICS_PORT, 9090, 
-            "Default Prometheus metrics server port");
-        
-        assert_eq!(crate::config::DEFAULT_RPC_PORT, 8080,
-            "Default REST API / RPC server port");
-        
-        assert_eq!(crate::config::DEFAULT_WS_PORT, 9092,
-            "Default WebSocket server port");
-        
-        assert_eq!(crate::config::DEFAULT_P2P_PORT, 50000,
-            "Default P2P network communication port");
+        assert_eq!(
+            crate::config::DEFAULT_METRICS_PORT,
+            9090,
+            "Default Prometheus metrics server port"
+        );
+
+        assert_eq!(
+            crate::config::DEFAULT_RPC_PORT,
+            8080,
+            "Default REST API / RPC server port"
+        );
+
+        assert_eq!(
+            crate::config::DEFAULT_WS_PORT,
+            9092,
+            "Default WebSocket server port"
+        );
+
+        assert_eq!(
+            crate::config::DEFAULT_P2P_PORT,
+            50000,
+            "Default P2P network communication port"
+        );
     }
 
     #[test]
     fn test_fallback_ports_documented() {
         // Document fallback ports in order of preference
-        assert_eq!(crate::config::METRICS_FALLBACK_PORT_SEQUENCE[0], 9091,
-            "First fallback for metrics server");
-        assert_eq!(crate::config::RPC_FALLBACK_PORT_SEQUENCE[0], 9092,
-            "First fallback for RPC server");
+        assert_eq!(
+            crate::config::METRICS_FALLBACK_PORT_SEQUENCE[0],
+            9091,
+            "First fallback for metrics server"
+        );
+        assert_eq!(
+            crate::config::RPC_FALLBACK_PORT_SEQUENCE[0],
+            9092,
+            "First fallback for RPC server"
+        );
     }
 }

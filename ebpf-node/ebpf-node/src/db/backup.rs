@@ -1,27 +1,29 @@
-use std::fs;
-use std::time::SystemTime;
+use std::{fs, time::SystemTime};
 
 use tokio::time;
-use tracing::{info, warn, debug};
+use tracing::{debug, info, warn};
 
 use crate::config::cli::hostname_from_path;
 
 /// Create a backup of the RocksDB data
 pub fn create_backup(db_path: &str) -> anyhow::Result<()> {
-    let backup_dir = format!("/var/lib/ebpf-blockchain/backups/{}", hostname_from_path(db_path));
+    let backup_dir = format!(
+        "/var/lib/ebpf-blockchain/backups/{}",
+        hostname_from_path(db_path)
+    );
     let timestamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_secs().to_string())
         .unwrap_or_else(|_| "0".to_string());
     let backup_path = format!("{}/{}", backup_dir, timestamp);
-    
+
     fs::create_dir_all(&backup_dir)?;
-    
+
     // Use RocksDB snapshot for backup
     if let Ok(db) = rocksdb::DB::open_default(db_path) {
         let _snapshot = db.snapshot();
         info!("Created snapshot for backup");
-        
+
         // Copy data files to backup location using simple file copy
         let data_dst = format!("{}/data", backup_path);
         if std::path::Path::new(db_path).exists() {
@@ -42,11 +44,13 @@ pub fn create_backup(db_path: &str) -> anyhow::Result<()> {
             }
         }
     }
-    
+
     // Create backup marker file
-    fs::write(format!("{}/backup_marker.txt", backup_path),
-        format!("Backup created at {}\nPath: {}\n", timestamp, db_path))?;
-    
+    fs::write(
+        format!("{}/backup_marker.txt", backup_path),
+        format!("Backup created at {}\nPath: {}\n", timestamp, db_path),
+    )?;
+
     info!("Backup created at: {}", backup_path);
     Ok(())
 }
@@ -57,7 +61,7 @@ pub fn cleanup_backups(base_dir: &str) {
     if !std::path::Path::new(&backup_dir).exists() {
         return;
     }
-    
+
     let mut backups: Vec<_> = std::fs::read_dir(&backup_dir)
         .ok()
         .into_iter()
@@ -66,9 +70,9 @@ pub fn cleanup_backups(base_dir: &str) {
         .filter(|e| e.path().is_dir())
         .map(|e| e.path())
         .collect();
-    
+
     backups.sort_by(|a, b| a.cmp(b));
-    
+
     while backups.len() > 5 {
         if let Some(oldest) = backups.pop() {
             warn!("Removing old backup: {:?}", oldest);

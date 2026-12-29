@@ -7,17 +7,17 @@
 //! - `consensus`: Consensus coordination and validator management
 //! - `metrics`: Node metrics and counters
 
-pub mod identity;
-pub mod storage;
-pub mod security;
 pub mod consensus;
+pub mod identity;
 pub mod metrics;
+pub mod security;
+pub mod storage;
 
-pub use identity::NodeIdentity;
-pub use storage::BlockStorage;
-pub use security::SecurityServices;
 pub use consensus::ConsensusCoordinator;
+pub use identity::NodeIdentity;
 pub use metrics::NodeMetrics;
+pub use security::SecurityServices;
+pub use storage::BlockStorage;
 
 // Re-export for backward compatibility during transition
 pub use super::NodeState;

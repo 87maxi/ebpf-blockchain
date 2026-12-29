@@ -1,8 +1,8 @@
-use axum::{extract::State, Json, http::StatusCode, response::IntoResponse};
 use std::sync::Arc;
 
-use crate::config::{HealthResponse, HealthChecks};
-use crate::config::NodeState;
+use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+
+use crate::config::{HealthChecks, HealthResponse, NodeState};
 
 /// GET /health - Health check endpoint
 pub async fn health_handler(State(state): State<Arc<NodeState>>) -> impl IntoResponse {
@@ -12,21 +12,21 @@ pub async fn health_handler(State(state): State<Arc<NodeState>>) -> impl IntoRes
     } else {
         "degraded".to_string()
     };
-    
+
     let network_status = if state.local_peer_id.len() > 10 {
         "ok".to_string()
     } else {
         "ok".to_string()
     };
-    
+
     let consensus_status = "ok".to_string();
-    
+
     let status_str = if db_status == "ok" && network_status == "ok" {
         "healthy".to_string()
     } else {
         "unhealthy".to_string()
     };
-    
+
     let response = HealthResponse {
         status: status_str.clone(),
         uptime_seconds: uptime,
@@ -38,7 +38,7 @@ pub async fn health_handler(State(state): State<Arc<NodeState>>) -> impl IntoRes
             consensus: consensus_status,
         },
     };
-    
+
     if status_str == "unhealthy" {
         (StatusCode::SERVICE_UNAVAILABLE, Json(response))
     } else {

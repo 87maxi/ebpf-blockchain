@@ -6,15 +6,15 @@
 //! - SybilProtection: Limit connections per IP
 //! - EclipseProtection: Detect and prevent eclipse attacks
 
+pub mod eclipse;
 pub mod peer_store;
 pub mod replay;
 pub mod sybil;
-pub mod eclipse;
 
+pub use eclipse::EclipseProtection;
 pub use peer_store::PeerStore;
 pub use replay::ReplayProtection;
 pub use sybil::SybilProtection;
-pub use eclipse::EclipseProtection;
 
 /// Aggregated security services
 #[derive(Debug, Clone)]

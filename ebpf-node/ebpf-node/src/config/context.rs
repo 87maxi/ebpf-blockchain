@@ -15,10 +15,16 @@ use std::sync::Arc;
 use rocksdb::DB;
 use tokio::sync::{broadcast, mpsc};
 
-use crate::config::node::NodeConfig;
-use crate::config::services::{NodeIdentity, BlockStorage, SecurityServices, ConsensusCoordinator, NodeMetrics};
-use crate::config::types::ValidatorId;
-use crate::p2p::fhe_consensus::FHEConsensus;
+use crate::{
+    config::{
+        node::NodeConfig,
+        services::{
+            BlockStorage, ConsensusCoordinator, NodeIdentity, NodeMetrics, SecurityServices,
+        },
+        types::ValidatorId,
+    },
+    p2p::fhe_consensus::FHEConsensus,
+};
 
 /// NodeContext - Orchestrator for specialized services
 ///
@@ -28,25 +34,25 @@ use crate::p2p::fhe_consensus::FHEConsensus;
 pub struct NodeContext {
     /// Node configuration
     pub config: NodeConfig,
-    
+
     /// Node identity and keys
     pub identity: Arc<NodeIdentity>,
-    
+
     /// Block storage service
     pub storage: Arc<BlockStorage>,
-    
+
     /// Security services
     pub security: Arc<SecurityServices>,
-    
+
     /// Consensus coordination
     pub consensus: Arc<ConsensusCoordinator>,
-    
+
     /// Node metrics
     pub metrics: Arc<NodeMetrics>,
-    
+
     /// RPC channel for transactions
     pub tx_rpc: mpsc::Sender<crate::config::types::Transaction>,
-    
+
     /// WebSocket channel for notifications
     pub tx_ws: broadcast::Sender<String>,
 }
@@ -118,21 +124,14 @@ impl NodeContext {
         let metrics = Arc::new(NodeMetrics::new());
 
         Self::from_components(
-            config,
-            identity,
-            storage,
-            security,
-            consensus,
-            metrics,
-            tx_rpc,
-            tx_ws,
+            config, identity, storage, security, consensus, metrics, tx_rpc, tx_ws,
         )
     }
 
     /// Create genesis block
     pub fn create_genesis_block(&self) -> anyhow::Result<crate::config::types::Block> {
         let timestamp = crate::config::node::get_current_timestamp();
-        
+
         let block = self.storage.create_block(
             0,
             crate::config::types::BlockHash::genesis(),
@@ -186,7 +185,8 @@ impl NodeContext {
     /// Check if validator is slashed
     pub fn is_slashed(&self, validator_id: &ValidatorId) -> bool {
         let key = format!("slashing_count:{}", validator_id.to_base58());
-        self.storage.db
+        self.storage
+            .db
             .get(key.as_bytes())
             .ok()
             .flatten()
@@ -196,11 +196,16 @@ impl NodeContext {
     }
 
     /// Record slashing event
-    pub fn record_slashing_event(&self, event: crate::config::types::SlashingEvent) -> anyhow::Result<()> {
+    pub fn record_slashing_event(
+        &self,
+        event: crate::config::types::SlashingEvent,
+    ) -> anyhow::Result<()> {
         let key = format!("slashing_count:{}", event.validator_id.to_base58());
         let events_key = format!("slashing_events:{}", event.validator_id.to_base58());
 
-        let current_count: u32 = self.storage.db
+        let current_count: u32 = self
+            .storage
+            .db
             .get(key.as_bytes())
             .ok()
             .flatten()
@@ -212,15 +217,15 @@ impl NodeContext {
         use rocksdb::WriteBatch;
         let mut batch = WriteBatch::default();
         batch.put(key.as_bytes(), bincode::serialize(&new_count)?);
-        
+
         let event_key = format!("{}:{}", events_key, new_count);
         batch.put(event_key.as_bytes(), bincode::serialize(&event)?);
 
         self.storage.db.write(batch)?;
-        
+
         self.metrics.record_slashing_event();
         crate::metrics::prometheus::SLASHING_EVENTS.inc();
-        
+
         Ok(())
     }
 }

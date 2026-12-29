@@ -6,8 +6,8 @@
 //! - state/: NodeState implementation
 //! - api/: API response types
 
-pub mod types;
 pub mod state;
+pub mod types;
 
 // =============================================================================
 // NodeConfig - Node configuration structure
@@ -16,7 +16,7 @@ pub mod state;
 use std::path::PathBuf;
 
 /// Node configuration
-/// 
+///
 /// Central configuration for all node settings
 #[derive(Debug, Clone)]
 pub struct NodeConfig {
@@ -36,7 +36,13 @@ pub struct NodeConfig {
 
 impl NodeConfig {
     /// Create default NodeConfig
-    pub fn new(iface: String, network_p2p_port: u16, metrics_port: u16, rpc_port: u16, ws_port: u16) -> Self {
+    pub fn new(
+        iface: String,
+        network_p2p_port: u16,
+        metrics_port: u16,
+        rpc_port: u16,
+        ws_port: u16,
+    ) -> Self {
         Self {
             iface,
             network_p2p_port,
@@ -49,7 +55,7 @@ impl NodeConfig {
 }
 
 use crate::config::constants::{
-    DEFAULT_METRICS_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT, DEFAULT_P2P_PORT,
+    DEFAULT_METRICS_PORT, DEFAULT_P2P_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT,
     METRICS_FALLBACK_PORT_SEQUENCE, RPC_FALLBACK_PORT_SEQUENCE,
 };
 
@@ -72,13 +78,13 @@ pub fn get_port_from_env(var_name: &str, default: u16) -> u16 {
 // Re-export types
 // =============================================================================
 
-pub use types::{Transaction, NetworkMessage, Vote, SignedVote, Block, Checkpoint, SlashingEvent};
-pub use types::{NONCE_MAX_AGE_SECS, NONCE_KEY_PREFIX, PROCESSED_TX_PREFIX, CHECKPOINT_INTERVAL};
 pub use state::NodeState;
 pub use types::{
-    NodeInfoResponse, PeerListResponse, PeerDetail, TransactionCreateResponse,
-    TransactionGetResponse, BlockListResponse, SecurityListResponse, SecurityActionResponse,
-    HealthResponse, ErrorResponse, BlockSummary, SyncRequest, SyncResponse
+    Block, BlockListResponse, BlockSummary, Checkpoint, ErrorResponse, HealthResponse,
+    NetworkMessage, NodeInfoResponse, PeerDetail, PeerListResponse, SecurityActionResponse,
+    SecurityListResponse, SignedVote, SlashingEvent, SyncRequest, SyncResponse, Transaction,
+    TransactionCreateResponse, TransactionGetResponse, Vote, CHECKPOINT_INTERVAL, NONCE_KEY_PREFIX,
+    NONCE_MAX_AGE_SECS, PROCESSED_TX_PREFIX,
 };
 
 // =============================================================================

@@ -1,32 +1,31 @@
-use std::net::Ipv4Addr;
-use std::sync::Arc;
-use std::time::Duration;
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
-use aya::{Ebpf, maps::bpf_map_type::BPF_MAP_TYPE_LPM_TRIE};
-use aya::maps::lpm_trie::Key;
-use libp2p::{
-    gossipsub,
-    identify,
-    mdns,
-    request_response,
-    Swarm,
-    swarm::SwarmEvent,
+use aya::{
+    maps::{bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, lpm_trie::Key},
+    Ebpf,
 };
-use libp2p::futures::StreamExt;
-use rocksdb::{DB, IteratorMode};
+use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey, SIGNATURE_LENGTH};
+use libp2p::{
+    futures::StreamExt, gossipsub, identify, mdns, request_response, swarm::SwarmEvent, Swarm,
+};
+use rocksdb::{IteratorMode, DB};
 use tokio::sync::mpsc;
+use tracing::{error, info, warn};
 
-use crate::config::{NodeState, SlashingEvent, CHECKPOINT_INTERVAL, get_current_timestamp};
-use crate::config::types::{Vote, SignedVote, NetworkMessage, Transaction, SyncRequest};
-use crate::security::constant_time::verify_signature_constant_time;
-use ed25519_dalek::Verifier;
-use crate::p2p::behaviour::{MyBehaviour, MyBehaviourEvent};
-use crate::p2p::swarm::GOSSIPSUB_TOPIC;
-use crate::metrics::prometheus::*;
-use crate::config::cli::get_ip_from_multiaddr;
-
-use ed25519_dalek::{VerifyingKey, SIGNATURE_LENGTH, Signer, Signature};
-use tracing::{info, warn, error};
+use crate::{
+    config::{
+        cli::get_ip_from_multiaddr,
+        get_current_timestamp,
+        types::{NetworkMessage, SignedVote, SyncRequest, Transaction, Vote},
+        NodeState, SlashingEvent, CHECKPOINT_INTERVAL,
+    },
+    metrics::prometheus::*,
+    p2p::{
+        behaviour::{MyBehaviour, MyBehaviourEvent},
+        swarm::GOSSIPSUB_TOPIC,
+    },
+    security::constant_time::verify_signature_constant_time,
+};
 
 /// CHANGE 8: Timeout for each consensus round in seconds
 /// If a transaction doesn't receive enough votes within this time, the round is reset
@@ -48,13 +47,7 @@ async fn handle_gossip_message(
 
     // Try to parse as SignedVote first (new format with Ed25519 verification)
     if let Ok(signed_vote) = serde_json::from_slice::<SignedVote>(&message.data) {
-        handle_signed_vote(
-            swarm,
-            signed_vote,
-            propagation_source,
-            node_state,
-            topic,
-        ).await;
+        handle_signed_vote(swarm, signed_vote, propagation_source, node_state, topic).await;
     } else if let Ok(net_msg) = serde_json::from_slice::<NetworkMessage>(&message.data) {
         match net_msg {
             NetworkMessage::TxProposal(tx) => {
@@ -66,7 +59,8 @@ async fn handle_gossip_message(
                     propagation_source,
                     node_state,
                     topic,
-                ).await;
+                )
+                .await;
             }
             NetworkMessage::Vote { tx_id, peer_id } => {
                 handle_vote(
@@ -77,7 +71,8 @@ async fn handle_gossip_message(
                     node_state,
                     topic,
                     ebpf,
-                ).await;
+                )
+                .await;
             }
         }
     } else if message.data.starts_with(b"ATTACK") {
@@ -110,7 +105,9 @@ async fn handle_signed_vote(
 
     let verification_result = (|| -> Result<(), String> {
         // Retrieve the voter's verifying key from DB
-        let vk_bytes = node_state.db.get(vk_key.as_bytes())
+        let vk_bytes = node_state
+            .db
+            .get(vk_key.as_bytes())
             .map_err(|e| format!("DB error: {}", e))?
             .ok_or_else(|| format!("Verifying key not found for voter {}", voter_id))?;
 
@@ -125,13 +122,14 @@ async fn handle_signed_vote(
             .map_err(|e| format!("Invalid verifying key: {}", e))?;
 
         // Verify the signature
-        verifying_key.verify_strict(
-            &signed_vote.vote.to_bytes(),
-            &signed_vote.signature
-        ).map_err(|e| {
-            VOTE_VALIDATION_FAILURES.with_label_values(&["invalid_signature"]).inc();
-            format!("Signature verification failed: {}", e)
-        })?;
+        verifying_key
+            .verify_strict(&signed_vote.vote.to_bytes(), &signed_vote.signature)
+            .map_err(|e| {
+                VOTE_VALIDATION_FAILURES
+                    .with_label_values(&["invalid_signature"])
+                    .inc();
+                format!("Signature verification failed: {}", e)
+            })?;
 
         Ok(())
     })();
@@ -155,7 +153,8 @@ async fn handle_signed_vote(
                 topic,
                 // We don't have ebpf here, pass dummy
                 &mut aya::Ebpf::default(),
-            ).await;
+            )
+            .await;
         }
         Err(e) => {
             warn!(
@@ -193,16 +192,24 @@ async fn handle_tx_proposal(
     let validation_result: Result<u64, (String, String)> = (|| {
         // 1. Check timestamp validity
         if !tx.is_timestamp_valid() {
-            return Err(("timestamp_expired".to_string(), "Transaction timestamp is too old".to_string()));
+            return Err((
+                "timestamp_expired".to_string(),
+                "Transaction timestamp is too old".to_string(),
+            ));
         }
 
         // 2. Check if transaction was already processed
         if node_state.replay_protection.is_processed(&tx.id) {
-            return Err(("duplicate_tx".to_string(), "Transaction ID already processed".to_string()));
+            return Err((
+                "duplicate_tx".to_string(),
+                "Transaction ID already processed".to_string(),
+            ));
         }
 
         // 3. Validate nonce is incremental
-        let next_nonce = node_state.replay_protection.validate_nonce(sender, tx.nonce)
+        let next_nonce = node_state
+            .replay_protection
+            .validate_nonce(sender, tx.nonce)
             .map_err(|e| ("invalid_nonce".to_string(), e))?;
 
         // Transaction passed all validation
@@ -212,10 +219,16 @@ async fn handle_tx_proposal(
     match validation_result {
         Ok(next_nonce) => {
             // Transaction is valid - record nonce and mark as processed
-            if let Err(e) = node_state.replay_protection.update_nonce(sender, next_nonce) {
+            if let Err(e) = node_state
+                .replay_protection
+                .update_nonce(sender, next_nonce)
+            {
                 tracing::warn!(event = "nonce_update_failed", sender = %sender, error = %e, "Failed to update nonce after valid transaction");
             }
-            if let Err(e) = node_state.replay_protection.mark_processed(&tx.id, tx.timestamp) {
+            if let Err(e) = node_state
+                .replay_protection
+                .mark_processed(&tx.id, tx.timestamp)
+            {
                 tracing::warn!(event = "process_mark_failed", tx_id = %tx.id, error = %e, "Failed to mark transaction as processed");
             }
 
@@ -228,7 +241,8 @@ async fn handle_tx_proposal(
             );
             // Sign the vote using the node's signing key
             let signature = match node_state.signing_key.lock() {
-                Ok(lock_guard) => lock_guard.as_ref()
+                Ok(lock_guard) => lock_guard
+                    .as_ref()
                     .map(|sk| sk.sign(vote.to_bytes().as_slice()))
                     .unwrap_or_else(|| {
                         tracing::warn!("Signing key not available for vote signature");
@@ -237,7 +251,8 @@ async fn handle_tx_proposal(
                 Err(poisoned) => {
                     tracing::error!("Signing key lock was poisoned");
                     let mut guard = poisoned.into_inner();
-                    guard.as_ref()
+                    guard
+                        .as_ref()
                         .map(|sk| sk.sign(vote.to_bytes().as_slice()))
                         .unwrap_or_else(|| ed25519_dalek::Signature::from_bytes(&[0u8; 64]))
                 }
@@ -250,7 +265,11 @@ async fn handle_tx_proposal(
             // Publish using the namespaced gossip topic
             if let Ok(payload) = serde_json::to_vec(&signed_vote) {
                 let payload_size = payload.len();
-                if let Ok(_) = swarm.behaviour_mut().gossipsub.publish(topic.clone(), payload) {
+                if let Ok(_) = swarm
+                    .behaviour_mut()
+                    .gossipsub
+                    .publish(topic.clone(), payload)
+                {
                     MESSAGES_SENT.inc();
                     MESSAGES_SENT_BY_TYPE.with_label_values(&["vote"]).inc();
                     BANDWIDTH_SENT.inc_by(payload_size as u64);
@@ -260,10 +279,13 @@ async fn handle_tx_proposal(
             // Also send the raw vote format for backward compatibility
             let vote_msg = NetworkMessage::Vote {
                 tx_id: tx.id.clone(),
-                peer_id: swarm.local_peer_id().to_string()
+                peer_id: swarm.local_peer_id().to_string(),
             };
             if let Ok(payload) = serde_json::to_vec(&vote_msg) {
-                let _ = swarm.behaviour_mut().gossipsub.publish(topic.clone(), payload);
+                let _ = swarm
+                    .behaviour_mut()
+                    .gossipsub
+                    .publish(topic.clone(), payload);
             }
         }
         Err((reason, detail)) => {
@@ -282,18 +304,18 @@ async fn handle_tx_proposal(
 
 /// Get current block height from DB
 fn get_current_height(node_state: &NodeState) -> u64 {
-    node_state.db.get(b"latest_height".as_ref())
-        .ok().flatten()
+    node_state
+        .db
+        .get(b"latest_height".as_ref())
+        .ok()
+        .flatten()
         .and_then(|v| bincode::deserialize(&v).ok())
         .unwrap_or(0)
 }
 
 /// CHANGE 8: Helper to check and handle consensus round timeout
 /// Resets vote tracking state if the round has timed out
-fn check_consensus_timeout(
-    node_state: &NodeState,
-    tx_id: &str,
-) -> bool {
+fn check_consensus_timeout(node_state: &NodeState, tx_id: &str) -> bool {
     // Check if there's an active timeout marker for this tx_id
     let timeout_key = format!("consensus_timeout:{}", tx_id);
     if let Ok(Some(timeout_bytes)) = node_state.db.get(timeout_key.as_bytes()) {
@@ -378,7 +400,13 @@ async fn handle_vote(
             .map(|d| d.as_secs())
             .unwrap_or(0);
         // Only set if not already set (non-overwrite)
-        if node_state.db.get(timeout_key.as_bytes()).ok().flatten().is_none() {
+        if node_state
+            .db
+            .get(timeout_key.as_bytes())
+            .ok()
+            .flatten()
+            .is_none()
+        {
             let _ = node_state.db.put(&timeout_key, now.to_be_bytes());
         }
     }
@@ -407,7 +435,13 @@ async fn handle_vote(
 
     // TAREA 2.4: Double-voting detection - check if this voter already voted for this tx_id
     let voter_key = format!("votes:{}:{}", peer_id, tx_id);
-    if node_state.db.get(voter_key.as_bytes()).ok().flatten().is_some() {
+    if node_state
+        .db
+        .get(voter_key.as_bytes())
+        .ok()
+        .flatten()
+        .is_some()
+    {
         warn!("Double voting detected from validator {}", peer_id);
         let slashing_event = SlashingEvent {
             validator_id: peer_id.clone(),
@@ -436,13 +470,19 @@ async fn handle_vote(
 
     // Check if quorum is reached
     let vote_count_key = format!("vote_count:{}", tx_id);
-    let vote_count: usize = node_state.db.get(vote_count_key.as_bytes())
-        .ok().flatten()
+    let vote_count: usize = node_state
+        .db
+        .get(vote_count_key.as_bytes())
+        .ok()
+        .flatten()
         .map(|v| v[0] as usize)
         .unwrap_or(0);
 
     let new_vote_count = vote_count + 1;
-    if let Err(e) = node_state.db.put(vote_count_key.as_bytes(), &[new_vote_count as u8]) {
+    if let Err(e) = node_state
+        .db
+        .put(vote_count_key.as_bytes(), &[new_vote_count as u8])
+    {
         warn!("Failed to update vote count: {}", e);
     }
 
@@ -480,8 +520,11 @@ async fn handle_quorum_reached(
 ) -> anyhow::Result<()> {
     // Get pending transactions from vote tracking
     let vote_count_key = format!("vote_count:{}", tx_id);
-    let vote_count: usize = node_state.db.get(vote_count_key.as_bytes())
-        .ok().flatten()
+    let vote_count: usize = node_state
+        .db
+        .get(vote_count_key.as_bytes())
+        .ok()
+        .flatten()
         .map(|v| v[0] as usize)
         .unwrap_or(0);
 
@@ -507,10 +550,10 @@ async fn handle_quorum_reached(
                 "block": block,
             });
             if let Ok(payload) = serde_json::to_vec(&block_msg) {
-                let _ = swarm.behaviour_mut().gossipsub.publish(
-                    gossipsub::IdentTopic::new(GOSSIPSUB_TOPIC),
-                    payload
-                );
+                let _ = swarm
+                    .behaviour_mut()
+                    .gossipsub
+                    .publish(gossipsub::IdentTopic::new(GOSSIPSUB_TOPIC), payload);
                 BLOCKS_PROPOSED.inc();
             }
 
@@ -536,11 +579,13 @@ fn handle_malicious_message(swarm: &mut Swarm<MyBehaviour>, ebpf: &mut aya::Ebpf
     // Extract IP from sender
     if let Some(ip) = get_ip_from_multiaddr(sender) {
         // Add to blacklist via eBPF
-        if let Ok(_) = ebpf.map_mut("blacklist").lookup(bpf_map_type::BPF_MAP_TYPE_LPM_TRIE, &Key {
-            prefixlen: 32,
-            data: ip.octets().to_vec(),
-        },
-    ) {
+        if let Ok(_) = ebpf.map_mut("blacklist").lookup(
+            bpf_map_type::BPF_MAP_TYPE_LPM_TRIE,
+            &Key {
+                prefixlen: 32,
+                data: ip.octets().to_vec(),
+            },
+        ) {
             // IP is already blacklisted
             warn!("Sender {} already blacklisted", ip);
         }

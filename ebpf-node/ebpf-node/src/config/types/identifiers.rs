@@ -9,8 +9,11 @@
 //! - Reduced heap allocations for immutable identifiers
 //! - Type-safe comparisons without runtime validation
 
-use std::fmt::{self, Display, Formatter};
-use std::hash::{Hash, Hasher};
+use std::{
+    fmt::{self, Display, Formatter},
+    hash::{Hash, Hasher},
+};
+
 use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
 
@@ -19,15 +22,15 @@ use serde::{Deserialize, Serialize};
 // =============================================================================
 
 /// Unique validator identifier in the P2P network
-/// 
+///
 /// Newtype wrapper around PeerId that provides compile-time safety.
 /// Prevents confusion between validator IDs and other string identifiers.
-/// 
+///
 /// # Examples
 /// ```
 /// use libp2p::PeerId;
 /// use ebpf_node::config::types::ValidatorId;
-/// 
+///
 /// let peer_id = PeerId::random();
 /// let validator_id = ValidatorId::from_peer_id(peer_id);
 /// assert_eq!(validator_id.as_peer_id(), &peer_id);
@@ -97,15 +100,15 @@ impl From<&ValidatorId> for String {
 // =============================================================================
 
 /// Hash of a block (32 bytes, BLAKE3 result)
-/// 
+///
 /// Newtype wrapper that ensures compile-time distinction from other hashes.
 /// Prevents accidental use of transaction hashes or other 32-byte values
 /// where block hash is expected.
-/// 
+///
 /// # Examples
 /// ```
 /// use ebpf_node::config::types::BlockHash;
-/// 
+///
 /// let hash_bytes = [0u8; 32];
 /// let block_hash = BlockHash::from_bytes(hash_bytes);
 /// let hex = block_hash.to_hex();
@@ -123,9 +126,9 @@ impl BlockHash {
     /// Create BlockHash from hex string
     pub fn from_hex(s: &str) -> Result<Self, anyhow::Error> {
         let hex = s.trim_start_matches("0x");
-        let bytes = hex::decode(hex)
-            .map_err(|e| anyhow::anyhow!("Invalid hex for BlockHash: {}", e))?;
-        
+        let bytes =
+            hex::decode(hex).map_err(|e| anyhow::anyhow!("Invalid hex for BlockHash: {}", e))?;
+
         if bytes.len() != 32 {
             return Err(anyhow::anyhow!(
                 "BlockHash must be 32 bytes, got {} bytes",
@@ -219,14 +222,14 @@ impl From<[u8; 32]> for BlockHash {
 // =============================================================================
 
 /// Transaction identifier
-/// 
+///
 /// Newtype wrapper that validates transaction ID format at construction.
 /// Prevents empty or malformed transaction IDs from entering the system.
-/// 
+///
 /// # Examples
 /// ```
 /// use ebpf_node::config::types::TxId;
-/// 
+///
 /// let tx_id = TxId::new("tx_001".to_string()).unwrap();
 /// // Invalid: too short
 /// assert!(TxId::new("".to_string()).is_err());
@@ -236,19 +239,19 @@ pub struct TxId(pub String);
 
 impl TxId {
     /// Create new TxId with validation
-    /// 
+    ///
     /// # Validation Rules
     /// - Must not be empty
     /// - Maximum length: 64 characters (to prevent overly long IDs)
     /// - Should follow consistent naming convention (e.g., "tx_001", "sha256:...")
-    /// 
+    ///
     /// # Errors
     /// Returns `anyhow::Error` if validation fails
     pub fn new(id: String) -> Result<Self, anyhow::Error> {
         if id.is_empty() {
             return Err(anyhow::anyhow!("TxId cannot be empty"));
         }
-        
+
         if id.len() > 64 {
             return Err(anyhow::anyhow!(
                 "TxId too long: {} chars (max 64)",
@@ -265,7 +268,7 @@ impl TxId {
     /// Create TxId from hex string (SHA-256 hash)
     pub fn from_hash(hex_hash: &str) -> Result<Self, anyhow::Error> {
         let hex = hex_hash.trim_start_matches("0x");
-        
+
         if hex.len() != 64 {
             return Err(anyhow::anyhow!(
                 "TxId hash must be 64 hex chars (32 bytes), got {}",
@@ -315,7 +318,7 @@ impl From<&TxId> for String {
 // =============================================================================
 
 /// Unique identifier for a vote in consensus
-/// 
+///
 /// Similar to TxId but specifically for vote tracking.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct VoteId(pub String);

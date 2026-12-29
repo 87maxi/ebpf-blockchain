@@ -43,11 +43,10 @@ pub fn verify_signature_constant_time(
     signature: &[u8; 64],
 ) -> Result<(), &'static str> {
     use ed25519_dalek::VerifyingKey;
-    
+
     // Convert bytes to VerifyingKey
-    let vk = VerifyingKey::from_bytes(verifying_key)
-        .map_err(|_| "Invalid verifying key")?;
-    
+    let vk = VerifyingKey::from_bytes(verifying_key).map_err(|_| "Invalid verifying key")?;
+
     // Verify signature (ed25519-dalek already uses constant-time internally)
     vk.verify_strict(message, signature)
         .map_err(|_| "Invalid signature")

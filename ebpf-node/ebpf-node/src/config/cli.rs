@@ -87,5 +87,8 @@ pub fn get_ip_from_multiaddr(addr: &Multiaddr) -> Option<Ipv4Addr> {
 
 /// Extract hostname from a db path
 pub fn hostname_from_path(path: &str) -> String {
-    path.split('/').find(|p| !p.is_empty()).unwrap_or("unknown").to_string()
+    path.split('/')
+        .find(|p| !p.is_empty())
+        .unwrap_or("unknown")
+        .to_string()
 }
