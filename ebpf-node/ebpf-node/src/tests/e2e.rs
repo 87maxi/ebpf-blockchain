@@ -35,24 +35,24 @@ async fn test_end_to_end_zk_transaction() {
 async fn test_shred_recovery() {
     use crate::p2p::turbine::{Shred, ShredType, ErasureCodingConfig, split_block_into_shreds};
     use crate::p2p::turbine::reconstruct_block;
-    use crate::config::types::block::{Block, BlockHeader};
+    use crate::config::types::{Block, BlockHash, ValidatorId, BlockHeader};
     use libp2p::identity::Keypair;
 
     // Crear bloque de prueba
     let keypair = Keypair::generate_ed25519();
     let peer_id = libp2p::PeerId::from_public_key(&keypair.public());
     
-    let header = BlockHeader::new(
+    let parent_hash = BlockHash::genesis();
+    let proposer = ValidatorId::from_peer_id(peer_id);
+
+    let block = Block::new(
         1,
+        parent_hash,
+        proposer,
         1000000,
-        peer_id,
-        [0u8; 32],
-        [1u8; 32],
-        [2u8; 32],
-        [3u8; 32],
         3,
+        vec![],
     );
-    let block = Block::new(header, vec![]);
 
     // Split en shreds
     let config = ErasureCodingConfig::new(10, 2);
@@ -63,7 +63,7 @@ async fn test_shred_recovery() {
     // Verificar que hay data y coding shreds
     let data_count = shreds.iter().filter(|s| s.shred_type == ShredType::Data).count();
     let coding_count = shreds.iter().filter(|s| s.shred_type == ShredType::Coding).count();
-    
+
     assert!(data_count > 0);
     assert!(coding_count > 0);
 
