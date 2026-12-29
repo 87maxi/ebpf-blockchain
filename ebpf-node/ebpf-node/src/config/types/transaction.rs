@@ -1,5 +1,4 @@
 //! Transaction types module
-//! Contains Transaction and NetworkMessage types
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -11,20 +10,19 @@ use crate::config::constants::{NONCE_MAX_AGE_SECS, NONCE_KEY_PREFIX, PROCESSED_T
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Transaction {
     pub id: String,
-    /// Transaction hash (SHA-256) - computed from id + data + nonce + timestamp
+    /// Transaction hash (SHA-256)
     #[serde(default)]
     pub hash: String,
     pub data: String,
-    /// Nonce is a monotonically increasing counter per sender to prevent replay attacks
+    /// Nonce for replay prevention
     #[serde(default)]
     pub nonce: u64,
-    /// Unix timestamp when the transaction was created (seconds since epoch)
     #[serde(default)]
     pub timestamp: u64,
 }
 
 impl Transaction {
-    /// Create a new transaction with current timestamp and compute hash
+    /// Create a new transaction
     pub fn new(id: String, data: String, nonce: u64) -> Self {
         let mut tx = Self {
             id,
@@ -33,28 +31,16 @@ impl Transaction {
             nonce,
             timestamp: Self::current_timestamp(),
         };
-        // Compute hash after creation
         tx.hash = tx.compute_hash();
         tx
     }
 
-    /// Compute SHA-256 hash of transaction - Cryptographic hash for security
+    /// Compute SHA-256 hash of transaction
     pub fn compute_hash(&self) -> String {
-        let content = format!(
-            "{}{}{}{}",
-            self.id,
-            self.data,
-            self.nonce,
-            self.timestamp
-        );
-
-        // Use SHA-256 for cryptographic security
+        let content = format!("{}{}{}{}", self.id, self.data, self.nonce, self.timestamp);
         let mut hasher = Sha256::new();
         hasher.update(content.as_bytes());
-        let hash = hasher.finalize();
-
-        // Format as hex string
-        format!("0x{:x}", hash)
+        format!("0x{:x}", hasher.finalize())
     }
 
     /// Get current Unix timestamp in seconds
@@ -73,7 +59,6 @@ impl Transaction {
 
     /// Verify transaction integrity
     pub fn verify(&self) -> anyhow::Result<()> {
-        // Validate hash is not empty
         if self.hash.is_empty() {
             anyhow::bail!("Transaction hash is empty");
         }

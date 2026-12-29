@@ -1,10 +1,8 @@
 //! Block types module
-//!
+
 //! Estructura formal de bloques para el blockchain eBPF
-//! Contiene BlockHeader, Block, BlockSignature y BlockSummary con validación completa
 //!
-//! ⚠️ CONSISTENCY FIX: Block now uses flat fields as single source of truth
-//! BlockHeader is derived from Block data when needed (see to_header())
+//! ⚠️ CONSISTENCY FIX: Block uses flat fields as single source of truth
 
 use blake3::Hasher;
 use serde::{Deserialize, Serialize};
@@ -20,29 +18,19 @@ use crate::config::types::transaction::Transaction;
 // =============================================================================
 
 /// Cabecera de bloque con todos los campos requeridos para integridad verificable
-/// NOTE: BlockHeader is now derived from Block, not the other way around
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BlockHeader {
-    /// Altura del bloque (número secuencial, comienza en 1)
     pub height: u64,
-    /// Timestamp de creación en Unix epoch (segundos)
     pub timestamp: u64,
-    /// ID del validador que propuso el bloque
     pub proposer_id: PeerId,
-    /// Hash del bloque anterior (previo en la cadena) - [u8; 32]
     pub prev_hash: [u8; 32],
-    /// Root del árbol Merkle de transacciones - [u8; 32]
     pub tx_root: [u8; 32],
-    /// Root del estado después de aplicar transacciones - [u8; 32]
     pub state_root: [u8; 32],
-    /// Root Merkle de todos los datos del bloque (nullifiers, signatures) - [u8; 32]
     pub merkle_root: [u8; 32],
-    /// Número total de validadores en la red
     pub total_validators: usize,
 }
 
 impl BlockHeader {
-    /// Construir nueva BlockHeader
     pub fn new(
         height: u64,
         timestamp: u64,
@@ -72,7 +60,6 @@ impl BlockHeader {
         *hasher.finalize().as_bytes()
     }
 
-    /// Verificar que el hash calculado coincide con el esperado
     pub fn verify_hash(&self, expected_hash: &[u8; 32]) -> bool {
         let computed = self.compute_hash();
         &computed == expected_hash
@@ -93,11 +80,8 @@ pub enum SignatureType {
 /// Firma de validación de bloque
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlockSignature {
-    /// Validador que firmó
     pub validator_id: PeerId,
-    /// Firma Ed25519 (64 bytes)
     pub signature: [u8; 64],
-    /// Tipo de firma (PreVote, PreCommit)
     pub signature_type: SignatureType,
 }
 

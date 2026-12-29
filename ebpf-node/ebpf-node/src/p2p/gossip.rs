@@ -1,12 +1,4 @@
-//! P2P Gossipsub - Mensajes P2P con validación temprana
-//!
-//! Implementa gossipsub con validación temprana para prevenir ataques DDoS
-//! y asegurar que solo mensajes válidos sean propagados por la red
-//!
-//! Optimizaciones:
-//! - BloomFilter para deduplicación O(1) con memoria sub-KB
-//! - HashSets pre-indexados para validación rápida de tipos
-//! - Validación temprana antes de propagación
+//! P2P Gossipsub with early validation
 
 use libp2p::gossipsub::{self, IdentTopic, MessageAcceptance, PublishedMessage, Message, MessageId};
 use crate::crypto::{FheEngine, EncryptedP2PMessage, FheEncryptor, FheDecryptor, Blake3Hasher};
@@ -14,10 +6,7 @@ use blake3::Hasher;
 use serde::{Serialize, Deserialize};
 use std::collections::HashSet;
 
-/// BloomFilter para deduplicación eficiente de mensajes (O(1) lookup)
-///
-/// Optimización de Fase 4: Reemplaza HashSet para mensajes procesados
-/// con BloomFilter para mejor rendimiento y menor uso de memoria
+/// BloomFilter for message deduplication
 #[derive(Clone)]
 pub struct MessageBloomFilter {
     bits: Vec<bool>,
@@ -25,7 +14,6 @@ pub struct MessageBloomFilter {
 }
 
 impl MessageBloomFilter {
-    /// Create new BloomFilter with specified bit size and hash count
     pub fn new(bit_size: usize, hash_count: usize) -> Self {
         Self {
             bits: vec![false; bit_size],
@@ -33,7 +21,6 @@ impl MessageBloomFilter {
         }
     }
 
-    /// Insert item into BloomFilter
     pub fn insert(&mut self, item: &[u8]) {
         for i in 0..self.num_hashes {
             let hash = self.hash_item(item, i);
@@ -42,7 +29,6 @@ impl MessageBloomFilter {
         }
     }
 
-    /// Check if item might be in BloomFilter
     pub fn contains(&self, item: &[u8]) -> bool {
         for i in 0..self.num_hashes {
             let hash = self.hash_item(item, i);
@@ -63,11 +49,7 @@ impl MessageBloomFilter {
     }
 }
 
-// =============================================================================
-// Tipos de Mensaje P2P
-// =============================================================================
-
-/// Tipo de mensaje P2P para gossipsub
+/// P2P message types for gossipsub
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub enum MessageType {
     TransactionProposal = 0,
