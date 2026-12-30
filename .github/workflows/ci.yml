@@ -118,7 +118,12 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libelf-dev clang llvm
+          sudo apt-get install -y libelf-dev clang llvm libbpf-dev pkg-config
+
+      - name: Check eBPF toolchain
+        run: |
+          which clang || echo "⚠️ clang not found"
+          which bpftool || echo "⚠️ bpftool not found (may be required for eBPF verification)"
 
       - name: Build
         run: |

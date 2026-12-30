@@ -65,6 +65,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config libelf-dev libbpf-dev clang llvm
+
+      - name: Check eBPF toolchain
+        run: |
+          which clang || echo "⚠️ clang not found (required for eBPF compilation)"
+          which bpftool || echo "⚠️ bpftool not found (may be required for eBPF verification)"
+
       - name: Check formatting
         run: |
           cd ${{ env.PROJECT_DIR }}
@@ -139,7 +149,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev pkg-config libelf-dev libbpf-dev
+          sudo apt-get install -y libssl-dev pkg-config libelf-dev libbpf-dev clang llvm
 
       # Note: eBPF binaries build is skipped - requires specialized toolchain
       # Run locally with proper eBPF toolchain installed (Clang, llvm, bpftool, etc.)
