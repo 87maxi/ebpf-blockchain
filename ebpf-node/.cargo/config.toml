@@ -1,6 +1,7 @@
 [target."cfg(all())"]
 runner = "sudo -E"
 
-[build]
-# Use nightly toolchain for eBPF compilation with panic=abort
-rustflags = ["-C", "panic=abort"]
+# Note: panic=abort is NOT set in rustflags here because:
+# - cargo test requires panic=unwind to compile test binaries
+# - panic=abort is only set for the bpf profile in Cargo.toml
+# - Developers should use: RUSTFLAGS="-C panic=abort" for eBPF builds
