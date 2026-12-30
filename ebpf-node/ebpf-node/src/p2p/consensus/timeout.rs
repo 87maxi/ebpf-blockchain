@@ -193,6 +193,7 @@ use std::sync::Arc;
 use crate::config::NodeState;
 
 /// Check if consensus round has timed out (legacy compatibility)
+#[deprecated(since = "0.2.0", note = "Use TimeoutManager instead")]
 pub fn check_consensus_timeout(node_state: &NodeState, tx_id: &str) -> bool {
     let timeout_key = format!("consensus_timeout:{}", tx_id);
     const CONSENSUS_ROUND_TIMEOUT_SECS: u64 = 30;
@@ -216,7 +217,8 @@ pub fn check_consensus_timeout(node_state: &NodeState, tx_id: &str) -> bool {
     false
 }
 
-/// Set consensus timeout marker for a transaction
+/// Set consensus timeout marker for a transaction (legacy)
+#[deprecated(since = "0.2.0", note = "Use TimeoutManager instead")]
 pub fn set_consensus_timeout(node_state: &NodeState, tx_id: &str) {
     let timeout_key = format!("consensus_timeout:{}", tx_id);
     let now = std::time::SystemTime::now()
@@ -230,6 +232,7 @@ pub fn set_consensus_timeout(node_state: &NodeState, tx_id: &str) {
 }
 
 /// Log timeout event
+#[deprecated(since = "0.2.0", note = "Use TimeoutManager event logging")]
 fn log_timeout_event(tx_id: &str) {
     tracing::info!(
         event = "consensus_round_timeout",
@@ -239,7 +242,8 @@ fn log_timeout_event(tx_id: &str) {
     );
 }
 
-/// Clean up stale vote data for a tx_id
+/// Clean up stale vote data for a tx_id (legacy)
+#[deprecated(since = "0.2.0", note = "Use TimeoutManager cleanup")]
 pub fn cleanup_stale_votes(node_state: &NodeState, tx_id: &str) {
     let iter = node_state.db.iterator(rocksdb::IteratorMode::Start);
     let keys_to_delete: Vec<Vec<u8>> = iter

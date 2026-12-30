@@ -100,6 +100,10 @@ pub const P2P_PORT: &str = "P2P_PORT";
 // Data directory configuration
 pub const DATA_DIR: &str = "DATA_DIR";
 
-// Environment variables with backward compatibility
+// Deprecated: Use METRICS_FALLBACK_PORTS and RPC_FALLBACK_PORTS instead
+#[deprecated(since = "0.2.0", note = "Use METRICS_FALLBACK_PORTS and RPC_FALLBACK_PORTS")]
 pub const METRICS_FALLBACK_PORT_SEQUENCE: &[u16] = &[9091, 9092, 8080, 3000];
+
+// Deprecated: Use RPC_FALLBACK_PORTS instead
+#[deprecated(since = "0.2.0", note = "Use RPC_FALLBACK_PORTS")]
 pub const RPC_FALLBACK_PORT_SEQUENCE: &[u16] = &[9092, 8080, 3000, 8081];

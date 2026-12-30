@@ -72,6 +72,8 @@ pub fn get_current_timestamp() -> u64 {
 
 /// Format timestamp as ISO string
 pub fn format_iso_timestamp(secs: u64) -> String {
+    // Note: This is a placeholder for proper ISO 8601 formatting
+    // For production, use chrono::DateTime::from_timestamp
     format!("1970-01-01T00:00:00Z+{}", secs)
 }
 
