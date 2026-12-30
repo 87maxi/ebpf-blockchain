@@ -53,7 +53,7 @@ jobs:
       - name: Run clippy
         run: |
           cd ebpf-node
-          cargo clippy -- -D warnings -A cargo::unused_dependencies
+          cargo clippy -- -D warnings
 
   # ============================================================================
   # Code Formatting
