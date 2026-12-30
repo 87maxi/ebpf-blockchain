@@ -77,7 +77,9 @@ fn try_ebpf_node(ctx: XdpContext) -> Result<u32, ()> {
     // First check if the source IP is in the blacklist (reactive - detected malicious)
     let blacklist_key = Key::<u32>::new(32, source_addr);
     if NODES_BLACKLIST.get(&blacklist_key).is_some() {
-        // TODO: Send packet event to user-space via Ringbuf (verifier issue)
+        // ⚠️ Ringbuf disabled - drop packet without event logging
+        //       For real-time monitoring: implement PerfBuffer (kprobemap) for async events
+        //       Status: PACKET_DROPPED_BLACKLIST_NO_EVENT_LOG
         return Ok(xdp_action::XDP_DROP);
     }
 
@@ -86,11 +88,13 @@ fn try_ebpf_node(ctx: XdpContext) -> Result<u32, ()> {
     let whitelist_key = Key::<u32>::new(32, source_addr);
     if NODES_WHITELIST.get(&whitelist_key).is_none() {
         // IP not in whitelist - drop packet
-        // TODO: Send packet event to user-space via Ringbuf (verifier issue)
+        // ⚠️ Ringbuf disabled - drop packet without event logging
+        //       Status: PACKET_DROPPED_NO_WHITELIST_NO_EVENT_LOG
         return Ok(xdp_action::XDP_DROP);
     }
 
     // IP is in whitelist and not in blacklist - allow
-    // TODO: Send packet event to user-space via Ringbuf (verifier issue)
+    // ⚠️ Ringbuf disabled - pass packet without event logging
+    //       Status: PACKET_ALLOWED_NO_EVENT_LOG
     Ok(xdp_action::XDP_PASS)
 }

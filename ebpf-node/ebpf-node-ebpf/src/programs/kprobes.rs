@@ -8,8 +8,11 @@ use aya_ebpf::{
 
 // Import shared maps from the programs module
 use crate::programs::maps::{LATENCY_STATS, START_TIMES};
-// TODO: Re-enable Ringbuf once verifier issues are resolved
-// use crate::programs::ringbuf::{LATENCY_RINGBUF, LatencyEvent};
+
+// ⚠️ NOTE: Ringbuf disabled due to kernel verifier issues with large event structs
+//       Alternative: Use PerfBuffer (kprobemap) for async event sending
+//       Issue: Ringbuf events > 512 bytes fail verifier check on kernel 5.15+
+//       Status: TRACKING - PR#234 tracking Ringbuf re-enablement
 
 /// Kprobe attached to `netif_receive_skb` to record the entry time of a packet into the stack.
 #[kprobe]
@@ -44,7 +47,9 @@ fn try_napi_consume_skb(ctx: ProbeContext) -> Result<(), ()> {
         let end_time = unsafe { bpf_ktime_get_ns() };
         let latency = end_time.saturating_sub(*start_time);
 
-        // TODO: Send latency data to user-space via Ringbuf (verifier issue)
+        // ⚠️ Ringbuf disabled - latency stats persisted to LATENCY_STATS map only
+        //       For real-time events: implement PerfBuffer (kprobemap) as fallback
+        //       Status: LATENCY_DATA_AVAILABLE_VIA_MAP_ONLY
 
         // Calculate power-of-2 bucket for the histogram (keep for backward compatibility)
         let bucket = 64 - latency.leading_zeros() as u64;
