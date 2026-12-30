@@ -1,9 +1,18 @@
 //! ⚠️ ARKWORKS - ZK-SNARK Implementation (EXPERIMENTAL - NOT FOR PRODUCTION)
 //!
-//! **STATUS:** Placeholder implementation - Returns errors for all circuit operations
-//! **DO NOT USE:** This module is not functional and should not be used in production
+//! **STATUS:** EXPERIMENTAL - Placeholder implementation returning errors for circuit operations
+//! **DO NOT USE IN PRODUCTION:** Circuit synthesis functions are stubs
+//! **REPLACEMENT:** SHA-256 is used for block hashing in production (see `crypto/hash.rs`)
 //!
-//! See docs/ARKWORKS_IMPLEMENTATION_STATUS.md for complete status documentation.
+//! Integration de arkworks suite para operaciones criptográficas avanzadas:
+//! - ark-ff: Aritmética de campos finitos (BLS12-381)
+//! - ark-ec: Curvas elípticas (G1, G2, pareamiento)
+//! - ark-poly: Polynomial commitments (KZG, FRI)
+//! - ark-r1cs-std: Constraint systems (R1CS)
+//! - ark-snark: SNARK implementations (Groth16)
+//!
+//! **IMPORTANT:** All circuit synthesis functions return SynthesisError::AssignmentMissing
+//! This module is provided as a reference for future ZK-SNARK implementation.
 //!
 //! Integration de arkworks suite para operaciones criptográficas avanzadas:
 //! - ark-ff: Aritmética de campos finitos (BLS12-381)
