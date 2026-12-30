@@ -12,11 +12,11 @@ pub mod vote;
 pub use block::{Block, BlockHeader, BlockSignature, SignatureType};
 pub use checkpoint::{Checkpoint, SlashingEvent, CHECKPOINT_INTERVAL};
 // Re-export strong type identifiers
-pub use identifiers::{BlockHash, NONCE_KEY_PREFIX, NONCE_MAX_AGE_SECS, TxId, ValidatorId, VoteId};
+pub use identifiers::{BlockHash, TxId, ValidatorId, VoteId, NONCE_KEY_PREFIX, NONCE_MAX_AGE_SECS};
 pub use responses::{
     BlockListResponse, BlockSummary, ErrorResponse, HealthResponse, NodeInfoResponse, PeerDetail,
     PeerListResponse, SecurityActionResponse, SecurityListResponse, SyncRequest, SyncResponse,
     TransactionCreateResponse, TransactionGetResponse,
 };
-pub use transaction::{NetworkMessage, Transaction, PROCESSED_TX_PREFIX, TxStatus};
+pub use transaction::{NetworkMessage, Transaction, TxStatus, PROCESSED_TX_PREFIX};
 pub use vote::{SignedVote, Vote};

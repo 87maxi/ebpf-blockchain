@@ -9,17 +9,25 @@
 //! - Replay protection
 //! - Signature validation
 
-use aya::Ebpf;
-use libp2p::gossipsub::IdentTopic;
-use libp2p::{PeerId, Swarm};
 use std::sync::Arc;
+
+use aya::Ebpf;
+use libp2p::{gossipsub::IdentTopic, PeerId, Swarm};
 use tracing::{info, warn};
 
-use crate::config::{Block, NodeState, SignedVote, Vote, DEFAULT_METRICS_PORT, DEFAULT_P2P_PORT, DEFAULT_RPC_PORT, DEFAULT_WS_PORT};
-use crate::config::types::{ValidatorId, TxId, BlockHash};
-use crate::crypto::{EncryptedSigMetadata, EncryptedSignature, EncryptedVote, FheDecryptor, FheEncryptor, FheEngine};
-use crate::db::rocksdb::prefix_count;
-use crate::p2p::gossip::{FHEGossipsub, P2PMessage};
+use crate::{
+    config::{
+        types::{BlockHash, TxId, ValidatorId},
+        Block, NodeState, SignedVote, Vote, DEFAULT_METRICS_PORT, DEFAULT_P2P_PORT,
+        DEFAULT_RPC_PORT, DEFAULT_WS_PORT,
+    },
+    crypto::{
+        EncryptedSigMetadata, EncryptedSignature, EncryptedVote, FheDecryptor, FheEncryptor,
+        FheEngine,
+    },
+    db::rocksdb::prefix_count,
+    p2p::gossip::{FHEGossipsub, P2PMessage},
+};
 
 /// Prefix for FHE-encrypted messages (detectable in event_loop)
 pub const ENCRYPTED_MESSAGE_PREFIX: &str = "FHE_ENCRYPTED:";
@@ -124,7 +132,8 @@ impl FHEConsensus {
         nonce: u64,
     ) -> Result<(), gossipsub::Error> {
         // Create P2P message for block
-        let tx_id = TxId::new(block.hash.clone()).unwrap_or_else(|_| TxId::new("unknown".to_string()).unwrap());
+        let tx_id = TxId::new(block.hash.clone())
+            .unwrap_or_else(|_| TxId::new("unknown".to_string()).unwrap());
         let message = P2PMessage::block(tx_id.as_str().to_string(), block.height);
 
         // Publish encrypted
@@ -163,7 +172,7 @@ impl FHEConsensus {
 
                 // Count votes and verify quorum (REAL implementation)
                 let quorum_reached = self.verify_quorum_2_3(&vote, node_state);
-                
+
                 if quorum_reached {
                     info!(
                         event = "quorum_2_3_reached",
@@ -175,7 +184,7 @@ impl FHEConsensus {
                     let message = P2PMessage::vote(
                         vote.voter_id.to_base58(),
                         vote.validator_id.to_base58(),
-                        vote.tx_id.as_str().to_string()
+                        vote.tx_id.as_str().to_string(),
                     );
 
                     let _ = self.gossip.publish_encrypted(&message, 0);
@@ -185,7 +194,7 @@ impl FHEConsensus {
                     let vote_count = prefix_count(&node_state.db, &vote_key_prefix).unwrap_or(0);
                     let validators = node_state.validator_peers.read().unwrap();
                     let total = validators.len();
-                    
+
                     info!(
                         event = "quorum_not_reached",
                         tx_id = %vote.tx_id.as_str(),
@@ -234,7 +243,7 @@ impl FHEConsensus {
 
         // REAL implementation: Count encrypted votes for this transaction using prefix_count
         let vote_key_prefix = format!("encrypted_vote:{}:", vote.tx_id.as_str());
-        
+
         let vote_count = match prefix_count(&node_state.db, &vote_key_prefix) {
             Ok(count) => count,
             Err(e) => {
@@ -275,13 +284,9 @@ pub async fn handle_fhe_consensus_round(
     // Collect encrypted votes from validators (PoC mode)
     let validator_count = node_state.get_validator_count();
     let local_validator = node_state.local_peer_id;
-    
-    let vote = consensus.broadcast_encrypted_vote(
-        tx_id.clone(),
-        local_validator,
-        local_validator,
-        0,
-    );
+
+    let vote =
+        consensus.broadcast_encrypted_vote(tx_id.clone(), local_validator, local_validator, 0);
 
     // Verify quorum (2/3 with encrypted votes)
     if validator_count == 0 {
@@ -289,7 +294,8 @@ pub async fn handle_fhe_consensus_round(
         return Ok(None);
     }
 
-    let (vote_count, quorum_reached) = check_quorum_encrypted(node_state, tx_id.as_str(), validator_count)?;
+    let (vote_count, quorum_reached) =
+        check_quorum_encrypted(node_state, tx_id.as_str(), validator_count)?;
 
     if !quorum_reached {
         info!(
@@ -310,7 +316,11 @@ pub async fn handle_fhe_consensus_round(
     );
 
     // Create block with encrypted transaction (PoC: use tx_id directly)
-    let transactions = vec![Transaction::new(tx_id.as_str().to_string(), "encrypted".to_string(), 0)];
+    let transactions = vec![Transaction::new(
+        tx_id.as_str().to_string(),
+        "encrypted".to_string(),
+        0,
+    )];
     match node_state.create_block(transactions) {
         Ok(block) => {
             info!(
@@ -390,16 +400,22 @@ pub fn validate_encrypted_vote(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::config::NodeConfig;
-    use crate::config::types::{ValidatorId, TxId};
-    use crate::crypto::FheEngine;
-    use crate::db::rocksdb::prefix_count;
-    use crate::security::{EclipseProtection, PeerStore, ReplayProtection, SybilProtection};
+    use std::sync::{Arc, Mutex};
+
     use libp2p::PeerId;
     use rocksdb::DB;
-    use std::sync::{Arc, Mutex};
     use tokio::sync::{broadcast, mpsc};
+
+    use super::*;
+    use crate::{
+        config::{
+            types::{TxId, ValidatorId},
+            NodeConfig,
+        },
+        crypto::FheEngine,
+        db::rocksdb::prefix_count,
+        security::{EclipseProtection, PeerStore, ReplayProtection, SybilProtection},
+    };
 
     #[test]
     fn test_fhe_consensus_creation() {
@@ -461,7 +477,7 @@ mod tests {
     /// Helper to create a mock NodeState for testing
     fn create_test_node_state(db: Arc<DB>) -> NodeState {
         use std::collections::HashSet;
-        
+
         let engine = FheEngine::new();
         let topic = IdentTopic::new("test");
 
