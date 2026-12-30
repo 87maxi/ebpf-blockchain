@@ -101,5 +101,5 @@ pub const P2P_PORT: &str = "P2P_PORT";
 pub const DATA_DIR: &str = "DATA_DIR";
 
 // Environment variables with backward compatibility
-pub const METRICS_FALLBACK_PORT_SEQUENCE_OLD: &[u16] = &[9091, 9092, 8080, 3000];
-pub const RPC_FALLBACK_PORT_SEQUENCE_OLD: &[u16] = &[9092, 8080, 3000, 8081];
+pub const METRICS_FALLBACK_PORT_SEQUENCE: &[u16] = &[9091, 9092, 8080, 3000];
+pub const RPC_FALLBACK_PORT_SEQUENCE: &[u16] = &[9092, 8080, 3000, 8081];
